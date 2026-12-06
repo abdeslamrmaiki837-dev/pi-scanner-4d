@@ -26,7 +26,7 @@ jobs:
           channel: 'stable'
 
       - name: Create Android platform files if missing
-        run: flutter create --platforms=android .
+        run: flutter create --platforms=android --project-name pi_scanner_4d .
 
       - name: Get dependencies
         run: flutter pub get
