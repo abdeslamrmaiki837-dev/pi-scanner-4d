@@ -28,6 +28,13 @@ jobs:
       - name: Create Android platform files if missing
         run: flutter create --platforms=android --project-name pi_scanner_4d .
 
+      - name: Update Android SDK versions
+        run: |
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle*
+          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' android/app/build.gradle*
+          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle*
+          sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' android/app/build.gradle*
+
       - name: Get dependencies
         run: flutter pub get
 
