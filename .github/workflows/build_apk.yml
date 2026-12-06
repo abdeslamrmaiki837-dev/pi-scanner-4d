@@ -28,12 +28,18 @@ jobs:
       - name: Create Android platform files if missing
         run: flutter create --platforms=android --project-name pi_scanner_4d .
 
-      - name: Update Android SDK versions
+      - name: Set compileSdk and targetSdk to 34
         run: |
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' android/app/build.gradle*
-          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' android/app/build.gradle*
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle*
-          sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' android/app/build.gradle*
+          python3 -c '
+          import glob
+          for path in glob.glob("android/app/build.gradle*"):
+              s = open(path).read()
+              s = s.replace("flutter.compileSdkVersion", "34")
+              s = s.replace("flutter.targetSdkVersion", "34")
+              s = s.replace("compileSdkVersion 30", "compileSdkVersion 34")
+              s = s.replace("compileSdk 30", "compileSdk = 34")
+              open(path, "w").write(s)
+          '
 
       - name: Get dependencies
         run: flutter pub get
