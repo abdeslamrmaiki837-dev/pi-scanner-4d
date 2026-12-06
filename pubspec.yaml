@@ -1,0 +1,15 @@
+name: pi_scanner_4d
+description: 4D Ground Penetrating Scanner connected to Arduino PI metal detector via Bluetooth.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_bluetooth_serial: ^0.4.0
+
+flutter:
+  uses-material-design: true
