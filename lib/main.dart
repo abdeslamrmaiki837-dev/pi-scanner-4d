@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
 
 void main() {
   runApp(const PiScanner4DApp());
@@ -37,17 +39,21 @@ class HybridConnectionService extends ChangeNotifier {
   String wifiHost = '192.168.4.1';
   int wifiPort = 8080;
 
+  BluetoothConnection? _btConnection;
+  StreamSubscription<Uint8List>? _btSub;
+  final StringBuffer _btBuffer = StringBuffer();
+
   Socket? _wifiSocket;
   StreamSubscription<String>? _wifiSub;
-
-  Future<void> Function(String command)? onSendBluetoothCommand;
 
   final StreamController<double> _samplesController =
       StreamController<double>.broadcast();
   Stream<double> get samplesStream => _samplesController.stream;
 
   String get statusSummary {
-    final bt = bluetoothStatus == LinkStatus.connected ? 'BT:OK' : 'BT:--';
+    final bt = bluetoothStatus == LinkStatus.connected
+        ? 'BT:$bluetoothDeviceLabel'
+        : 'BT:--';
     final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi:OK' : 'Wi-Fi:--';
     return '$bt  |  $wf';
   }
@@ -57,12 +63,75 @@ class HybridConnectionService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setBluetoothConnected(bool connected, {String? label}) {
-    if (label != null && label.isNotEmpty) {
-      bluetoothDeviceLabel = label;
+  Future<List<BluetoothDevice>> getBondedBluetoothDevices() async {
+    try {
+      final state = await FlutterBluetoothSerial.instance.state;
+      if (state != BluetoothState.STATE_ON) {
+        await FlutterBluetoothSerial.instance.requestEnable();
+      }
+      return await FlutterBluetoothSerial.instance.getBondedDevices();
+    } catch (_) {
+      return [];
     }
-    bluetoothStatus =
-        connected ? LinkStatus.connected : LinkStatus.disconnected;
+  }
+
+  Future<bool> connectBluetooth(BluetoothDevice device) async {
+    if (mode == TransportMode.wifiOnly) return false;
+
+    await disconnectBluetooth();
+    bluetoothDeviceLabel = device.name?.trim().isNotEmpty == true
+        ? device.name!.trim()
+        : device.address;
+    bluetoothStatus = LinkStatus.connecting;
+    notifyListeners();
+
+    try {
+      final conn = await BluetoothConnection.toAddress(device.address);
+      _btConnection = conn;
+      bluetoothStatus = LinkStatus.connected;
+      notifyListeners();
+
+      _btSub = conn.input?.listen(
+        (Uint8List data) {
+          final text = utf8.decode(data, allowMalformed: true);
+          _btBuffer.write(text);
+          final raw = _btBuffer.toString();
+          final lines = raw.split('\n');
+          _btBuffer.clear();
+          if (!raw.endsWith('\n') && lines.isNotEmpty) {
+            _btBuffer.write(lines.removeLast());
+          }
+          for (final line in lines) {
+            ingestRawLine(line);
+          }
+        },
+        onError: (_) {
+          bluetoothStatus = LinkStatus.error;
+          notifyListeners();
+        },
+        onDone: () {
+          bluetoothStatus = LinkStatus.disconnected;
+          notifyListeners();
+        },
+      );
+      return true;
+    } catch (_) {
+      bluetoothStatus = LinkStatus.error;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> disconnectBluetooth() async {
+    await _btSub?.cancel();
+    _btSub = null;
+    _btBuffer.clear();
+    try {
+      await _btConnection?.close();
+      _btConnection?.dispose();
+    } catch (_) {}
+    _btConnection = null;
+    bluetoothStatus = LinkStatus.disconnected;
     notifyListeners();
   }
 
@@ -146,11 +215,13 @@ class HybridConnectionService extends ChangeNotifier {
 
     final canUseBt = mode != TransportMode.wifiOnly &&
         bluetoothStatus == LinkStatus.connected &&
-        onSendBluetoothCommand != null;
+        _btConnection != null &&
+        _btConnection!.isConnected;
 
     if (canUseBt) {
       try {
-        await onSendBluetoothCommand!(cmd);
+        _btConnection!.output.add(Uint8List.fromList(utf8.encode('$cmd\n')));
+        await _btConnection!.output.allSent;
         return true;
       } catch (_) {
         if (mode == TransportMode.bluetoothOnly) return false;
@@ -174,6 +245,7 @@ class HybridConnectionService extends ChangeNotifier {
 
   @override
   Future<void> dispose() async {
+    await disconnectBluetooth();
     await disconnectWifi();
     await _samplesController.close();
     super.dispose();
@@ -199,10 +271,6 @@ class _PiScannerHomePageState extends State<PiScannerHomePage> {
   @override
   void initState() {
     super.initState();
-
-    _service.onSendBluetoothCommand = (cmd) async {
-      debugPrint('BT CMD -> $cmd');
-    };
 
     _sampleSub = _service.samplesStream.listen((value) {
       _pendingBuffer.add(value);
@@ -300,6 +368,54 @@ class _HybridTransportBarState extends State<HybridTransportBar> {
     super.dispose();
   }
 
+  Future<void> _openBluetoothPicker() async {
+    final devices = await widget.service.getBondedBluetoothDevices();
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF14181F),
+      builder: (ctx) {
+        if (devices.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              'لا توجد أجهزة بلوتوث مقترنة. قم بإقران HC-05 من إعدادات الهاتف أولاً.',
+              style: TextStyle(color: Colors.white70),
+            ),
+          );
+        }
+        return ListView.separated(
+          shrinkWrap: true,
+          itemCount: devices.length,
+          separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
+          itemBuilder: (_, index) {
+            final d = devices[index];
+            return ListTile(
+              leading: const Icon(Icons.bluetooth),
+              title: Text(d.name ?? 'جهاز بلوتوث'),
+              subtitle: Text(d.address),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                final ok = await widget.service.connectBluetooth(d);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'تم الاتصال بـ ${d.name ?? d.address}'
+                          : 'تعذر الاتصال بـ ${d.name ?? d.address}',
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -307,6 +423,7 @@ class _HybridTransportBarState extends State<HybridTransportBar> {
       builder: (context, _) {
         final s = widget.service;
         final isWifiConnected = s.wifiStatus == LinkStatus.connected;
+        final isBtConnected = s.bluetoothStatus == LinkStatus.connected;
 
         return Container(
           padding: const EdgeInsets.all(10),
@@ -318,32 +435,47 @@ class _HybridTransportBarState extends State<HybridTransportBar> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              SegmentedButton<TransportMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: TransportMode.hybrid,
+                    label: Text('Hybrid', softWrap: false, maxLines: 1),
+                  ),
+                  ButtonSegment(
+                    value: TransportMode.bluetoothOnly,
+                    label: Text('BT', softWrap: false, maxLines: 1),
+                  ),
+                  ButtonSegment(
+                    value: TransportMode.wifiOnly,
+                    label: Text('Wi-Fi', softWrap: false, maxLines: 1),
+                  ),
+                ],
+                selected: {s.mode},
+                onSelectionChanged: (v) => s.setMode(v.first),
+              ),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
-                    child: SegmentedButton<TransportMode>(
-                      segments: const [
-                        ButtonSegment(
-                          value: TransportMode.hybrid,
-                          label: Text('Hybrid'),
-                        ),
-                        ButtonSegment(
-                          value: TransportMode.bluetoothOnly,
-                          label: Text('BT'),
-                        ),
-                        ButtonSegment(
-                          value: TransportMode.wifiOnly,
-                          label: Text('Wi-Fi'),
-                        ),
-                      ],
-                      selected: {s.mode},
-                      onSelectionChanged: (v) => s.setMode(v.first),
+                    child: Text(
+                      s.statusSummary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    s.statusSummary,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: isBtConnected
+                        ? () => s.disconnectBluetooth()
+                        : _openBluetoothPicker,
+                    icon: Icon(
+                      isBtConnected
+                          ? Icons.bluetooth_connected
+                          : Icons.bluetooth_searching,
+                      size: 18,
+                    ),
+                    label: Text(isBtConnected ? 'قطع BT' : 'ربط HC-05'),
                   ),
                 ],
               ),
@@ -513,11 +645,11 @@ class _ScannerVisualizerState extends State<ScannerVisualizer> {
                 segments: const [
                   ButtonSegment(
                     value: ScanDisplayMode.lineAndArea,
-                    label: Text('منحنى ناعم'),
+                    label: Text('منحنى ناعم', softWrap: false, maxLines: 1),
                   ),
                   ButtonSegment(
                     value: ScanDisplayMode.heatmap,
-                    label: Text('خريطة حرارية'),
+                    label: Text('خريطة حرارية', softWrap: false, maxLines: 1),
                   ),
                 ],
                 selected: {_mode},
