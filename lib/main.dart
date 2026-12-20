@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
 
 void main() {
   runApp(const PiScanner4DApp());
@@ -14,124 +14,230 @@ class PiScanner4DApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'PI 4D Scanner',
+      debugShowCheckedModeBanner: false,
+      title: 'PI 4D Ground Scanner',
       theme: ThemeData.dark().copyWith(
-        primaryColor: Colors.teal,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
-          brightness: Brightness.dark,
-        ),
+        scaffoldBackgroundColor: const Color(0xFF0A0D12),
       ),
-      home: const ScannerHomePage(),
+      home: const PiScannerHomePage(),
     );
   }
 }
 
-class ScannerHomePage extends StatefulWidget {
-  const ScannerHomePage({super.key});
+enum TransportMode { hybrid, bluetoothOnly, wifiOnly }
+enum LinkStatus { disconnected, connecting, connected, error }
+enum ScanDisplayMode { lineAndArea, heatmap }
+
+class HybridConnectionService extends ChangeNotifier {
+  TransportMode mode = TransportMode.hybrid;
+  LinkStatus bluetoothStatus = LinkStatus.disconnected;
+  LinkStatus wifiStatus = LinkStatus.disconnected;
+
+  String bluetoothDeviceLabel = 'HC-05';
+  String wifiHost = '192.168.4.1';
+  int wifiPort = 8080;
+
+  Socket? _wifiSocket;
+  StreamSubscription<String>? _wifiSub;
+
+  Future<void> Function(String command)? onSendBluetoothCommand;
+
+  final StreamController<double> _samplesController =
+      StreamController<double>.broadcast();
+  Stream<double> get samplesStream => _samplesController.stream;
+
+  String get statusSummary {
+    final bt = bluetoothStatus == LinkStatus.connected ? 'BT:OK' : 'BT:--';
+    final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi:OK' : 'Wi-Fi:--';
+    return '$bt  |  $wf';
+  }
+
+  void setMode(TransportMode newMode) {
+    mode = newMode;
+    notifyListeners();
+  }
+
+  void setBluetoothConnected(bool connected, {String? label}) {
+    if (label != null && label.isNotEmpty) {
+      bluetoothDeviceLabel = label;
+    }
+    bluetoothStatus =
+        connected ? LinkStatus.connected : LinkStatus.disconnected;
+    notifyListeners();
+  }
+
+  Future<void> connectWifi({String? host, int? port}) async {
+    if (mode == TransportMode.bluetoothOnly) return;
+
+    wifiHost = (host ?? wifiHost).trim();
+    wifiPort = port ?? wifiPort;
+
+    await disconnectWifi();
+    wifiStatus = LinkStatus.connecting;
+    notifyListeners();
+
+    try {
+      final socket = await Socket.connect(
+        wifiHost,
+        wifiPort,
+        timeout: const Duration(seconds: 5),
+      );
+      _wifiSocket = socket;
+      wifiStatus = LinkStatus.connected;
+      notifyListeners();
+
+      _wifiSub = utf8.decoder
+          .bind(socket)
+          .transform(const LineSplitter())
+          .listen(
+            ingestRawLine,
+            onError: (_) {
+              wifiStatus = LinkStatus.error;
+              notifyListeners();
+            },
+            onDone: () {
+              wifiStatus = LinkStatus.disconnected;
+              notifyListeners();
+            },
+          );
+    } catch (_) {
+      wifiStatus = LinkStatus.error;
+      notifyListeners();
+    }
+  }
+
+  Future<void> disconnectWifi() async {
+    await _wifiSub?.cancel();
+    _wifiSub = null;
+    try {
+      _wifiSocket?.destroy();
+    } catch (_) {}
+    _wifiSocket = null;
+    wifiStatus = LinkStatus.disconnected;
+    notifyListeners();
+  }
+
+  void ingestRawLine(String rawLine) {
+    final clean = rawLine.trim();
+    if (clean.isEmpty) return;
+
+    double? value = double.tryParse(clean);
+    if (value == null && clean.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(clean);
+        if (decoded is Map) {
+          final v = decoded['val'] ?? decoded['value'] ?? decoded['signal'];
+          if (v is num) value = v.toDouble();
+        }
+      } catch (_) {}
+    }
+    if (value == null && clean.contains(':')) {
+      value = double.tryParse(clean.split(':').last.trim());
+    }
+
+    if (value != null && value.isFinite && !_samplesController.isClosed) {
+      _samplesController.add(value);
+    }
+  }
+
+  Future<bool> sendCommand(String command) async {
+    final cmd = command.trim();
+    if (cmd.isEmpty) return false;
+
+    final canUseBt = mode != TransportMode.wifiOnly &&
+        bluetoothStatus == LinkStatus.connected &&
+        onSendBluetoothCommand != null;
+
+    if (canUseBt) {
+      try {
+        await onSendBluetoothCommand!(cmd);
+        return true;
+      } catch (_) {
+        if (mode == TransportMode.bluetoothOnly) return false;
+      }
+    }
+
+    if (mode != TransportMode.bluetoothOnly &&
+        wifiStatus == LinkStatus.connected &&
+        _wifiSocket != null) {
+      try {
+        _wifiSocket!.write('$cmd\n');
+        await _wifiSocket!.flush();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    return false;
+  }
 
   @override
-  State<ScannerHomePage> createState() => _ScannerHomePageState();
+  Future<void> dispose() async {
+    await disconnectWifi();
+    await _samplesController.close();
+    super.dispose();
+  }
 }
 
-class _ScannerHomePageState extends State<ScannerHomePage> {
-  BluetoothConnection? _connection;
-  bool _isConnecting = false;
-  bool get _isConnected => _connection != null && _connection!.isConnected;
+class PiScannerHomePage extends StatefulWidget {
+  const PiScannerHomePage({super.key});
 
-  List<BluetoothDevice> _devices = [];
-  BluetoothDevice? _selectedDevice;
+  @override
+  State<PiScannerHomePage> createState() => _PiScannerHomePageState();
+}
 
-  String _buffer = '';
-  final List<double> _readings = [];
-  double _lastValue = 0.0;
+class _PiScannerHomePageState extends State<PiScannerHomePage> {
+  final HybridConnectionService _service = HybridConnectionService();
+  final List<double> _pendingBuffer = [];
+  final List<double> _rawSamples = [];
+  double _currentValue = 0.0;
+
+  StreamSubscription<double>? _sampleSub;
+  Timer? _uiTimer;
 
   @override
   void initState() {
     super.initState();
-    _loadBondedDevices();
-  }
 
-  Future<void> _loadBondedDevices() async {
-    try {
-      final list = await FlutterBluetoothSerial.instance.getBondedDevices();
-      if (mounted) {
-        setState(() {
-          _devices = list;
-          if (_devices.isNotEmpty && _selectedDevice == null) {
-            _selectedDevice = _devices.first;
+    // اربط هنا دالة إرسال البلوتوث الفعلية لديك عند توفر حزمة HC-05
+    _service.onSendBluetoothCommand = (cmd) async {
+      debugPrint('BT CMD -> $cmd');
+    };
+
+    _sampleSub = _service.samplesStream.listen((value) {
+      _pendingBuffer.add(value);
+    });
+
+    _uiTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
+      if (_pendingBuffer.isEmpty || !mounted) return;
+      setState(() {
+        for (final v in _pendingBuffer) {
+          _currentValue = v;
+          _rawSamples.add(v);
+          if (_rawSamples.length > 288) {
+            _rawSamples.removeAt(0);
           }
-        });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _connect() async {
-    if (_selectedDevice == null) return;
-    setState(() => _isConnecting = true);
-
-    try {
-      final conn = await BluetoothConnection.toAddress(_selectedDevice!.address);
-      if (!mounted) return;
-      setState(() {
-        _connection = conn;
-        _isConnecting = false;
-      });
-
-      conn.input!.listen((Uint8List data) {
-        _buffer += ascii.decode(data, allowInvalid: true);
-        while (_buffer.contains('\n')) {
-          final idx = _buffer.indexOf('\n');
-          final line = _buffer.substring(0, idx).trim();
-          _buffer = _buffer.substring(idx + 1);
-          _processReading(line);
         }
-      }).onDone(() {
-        if (mounted) {
-          setState(() => _connection = null);
-        }
+        _pendingBuffer.clear();
       });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isConnecting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('فشل الاتصال: $e')),
-      );
-    }
-  }
-
-  Future<void> _disconnect() async {
-    await _connection?.close();
-    if (mounted) {
-      setState(() => _connection = null);
-    }
-  }
-
-  void _processReading(String raw) {
-    final cleaned = raw.replaceAll(RegExp(r'[^0-9.-]'), '');
-    final val = double.tryParse(cleaned);
-    if (val != null && mounted) {
-      setState(() {
-        _lastValue = val;
-        _readings.add(val);
-        if (_readings.length > 120) {
-          _readings.removeAt(0);
-        }
-      });
-    }
-  }
-
-  void _clearScan() {
-    setState(() {
-      _readings.clear();
-      _lastValue = 0.0;
     });
   }
 
   @override
   void dispose() {
-    _connection?.dispose();
+    _sampleSub?.cancel();
+    _uiTimer?.cancel();
+    _service.dispose();
     super.dispose();
+  }
+
+  void _clearSamples() {
+    setState(() {
+      _pendingBuffer.clear();
+      _rawSamples.clear();
+      _currentValue = 0.0;
+    });
   }
 
   @override
@@ -141,88 +247,23 @@ class _ScannerHomePageState extends State<ScannerHomePage> {
         title: const Text('PI 4D Ground Scanner'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadBondedDevices,
-            tooltip: 'تحديث أجهزة البلوتوث',
-          ),
-          IconButton(
+            tooltip: 'مسح البيانات',
+            onPressed: _clearSamples,
             icon: const Icon(Icons.delete_outline),
-            onPressed: _clearScan,
-            tooltip: 'مسح القراءات',
           ),
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<BluetoothDevice>(
-                    value: _selectedDevice,
-                    decoration: const InputDecoration(
-                      labelText: 'جهاز البلوتوث (Arduino / HC-05)',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _devices.map((d) {
-                      return DropdownMenuItem(
-                        value: d,
-                        child: Text('${d.name ?? "Unknown"} (${d.address})'),
-                      );
-                    }).toList(),
-                    onChanged: _isConnected
-                        ? null
-                        : (val) => setState(() => _selectedDevice = val),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                ElevatedButton(
-                  onPressed: _isConnecting
-                      ? null
-                      : (_isConnected ? _disconnect : _connect),
-                  child: Text(
-                    _isConnecting
-                        ? 'جارٍ...'
-                        : (_isConnected ? 'قطع' : 'اتصال'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'قراءة الإشارة الحالية:',
-                      style: TextStyle(fontSize: 16),
-                    ),
-                    Text(
-                      _lastValue.toStringAsFixed(2),
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.tealAccent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
+            HybridTransportBar(service: _service),
+            const SizedBox(height: 10),
             Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white24),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: CustomPaint(
-                  painter: Scanner4DPainter(_readings),
-                ),
+              child: ScannerVisualizer(
+                rawSamples: _rawSamples,
+                currentValue: _currentValue,
+                transportLabel: _service.statusSummary,
               ),
             ),
           ],
@@ -232,38 +273,420 @@ class _ScannerHomePageState extends State<ScannerHomePage> {
   }
 }
 
-class Scanner4DPainter extends CustomPainter {
-  final List<double> values;
-  Scanner4DPainter(this.values);
+class HybridTransportBar extends StatefulWidget {
+  final HybridConnectionService service;
+
+  const HybridTransportBar({super.key, required this.service});
+
+  @override
+  State<HybridTransportBar> createState() => _HybridTransportBarState();
+}
+
+class _HybridTransportBarState extends State<HybridTransportBar> {
+  late final TextEditingController _hostController;
+  late final TextEditingController _portController;
+
+  @override
+  void initState() {
+    super.initState();
+    _hostController = TextEditingController(text: widget.service.wifiHost);
+    _portController =
+        TextEditingController(text: widget.service.wifiPort.toString());
+  }
+
+  @override
+  void dispose() {
+    _hostController.dispose();
+    _portController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.service,
+      builder: (context, _) {
+        final s = widget.service;
+        final isWifiConnected = s.wifiStatus == LinkStatus.connected;
+
+        return Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF14181F),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<TransportMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: TransportMode.hybrid,
+                          label: Text('Hybrid'),
+                        ),
+                        ButtonSegment(
+                          value: TransportMode.bluetoothOnly,
+                          label: Text('BT'),
+                        ),
+                        ButtonSegment(
+                          value: TransportMode.wifiOnly,
+                          label: Text('Wi-Fi'),
+                        ),
+                      ],
+                      selected: {s.mode},
+                      onSelectionChanged: (v) => s.setMode(v.first),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    s.statusSummary,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _hostController,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Wi-Fi IP',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _portController,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Port',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  FilledButton(
+                    onPressed: () {
+                      if (isWifiConnected) {
+                        s.disconnectWifi();
+                      } else {
+                        final port = int.tryParse(_portController.text) ?? 8080;
+                        s.connectWifi(host: _hostController.text, port: port);
+                      }
+                    },
+                    child: Text(isWifiConnected ? 'قطع' : 'ربط'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => s.sendCommand('START'),
+                      child: const Text('START'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => s.sendCommand('STOP'),
+                      child: const Text('STOP'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class ScannerVisualizer extends StatefulWidget {
+  final List<double> rawSamples;
+  final double currentValue;
+  final String transportLabel;
+
+  const ScannerVisualizer({
+    super.key,
+    required this.rawSamples,
+    required this.currentValue,
+    this.transportLabel = 'BT / Wi-Fi',
+  });
+
+  @override
+  State<ScannerVisualizer> createState() => _ScannerVisualizerState();
+}
+
+class _ScannerVisualizerState extends State<ScannerVisualizer> {
+  ScanDisplayMode _mode = ScanDisplayMode.lineAndArea;
+  double _baseline = 0.0;
+  bool _calibrated = false;
+  double _scaleSpan = 100.0;
+
+  void _calibrateZero() {
+    if (widget.rawSamples.isEmpty) {
+      setState(() {
+        _baseline = widget.currentValue;
+        _calibrated = true;
+      });
+      return;
+    }
+    final tail = widget.rawSamples.sublist(
+      math.max(0, widget.rawSamples.length - 12),
+    );
+    final avg = tail.reduce((a, b) => a + b) / tail.length;
+    setState(() {
+      _baseline = avg;
+      _calibrated = true;
+    });
+  }
+
+  List<double> _smoothedSamples(List<double> input, {int window = 6}) {
+    if (input.isEmpty) return [];
+    final out = <double>[];
+    for (int i = 0; i < input.length; i++) {
+      final start = math.max(0, i - window + 1);
+      final slice = input.sublist(start, i + 1);
+      final mean = slice.reduce((a, b) => a + b) / slice.length;
+      out.add(mean - _baseline);
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final smoothed = _smoothedSamples(widget.rawSamples, window: 6);
+    final delta = widget.currentValue - _baseline;
+    final minVal = smoothed.isEmpty ? 0.0 : smoothed.reduce(math.min);
+    final maxVal = smoothed.isEmpty ? 0.0 : smoothed.reduce(math.max);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF14181F),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white12),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'الحالية: ${widget.currentValue.toStringAsFixed(2)}  |  Delta: ${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                'Min: ${minVal.toStringAsFixed(1)}  Max: ${maxVal.toStringAsFixed(1)}  •  ${widget.transportLabel}',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: SegmentedButton<ScanDisplayMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ScanDisplayMode.lineAndArea,
+                    label: Text('منحنى ناعم'),
+                  ),
+                  ButtonSegment(
+                    value: ScanDisplayMode.heatmap,
+                    label: Text('خريطة حرارية'),
+                  ),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (s) => setState(() => _mode = s.first),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              onPressed: _calibrateZero,
+              child: Text(_calibrated ? 'إعادة معايرة' : 'معايرة 0'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF0D1015),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: CustomPaint(
+                painter: _ScanPainter(
+                  samples: smoothed,
+                  mode: _mode,
+                  scaleSpan: _scaleSpan,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            const Text('مدى المقياس:', style: TextStyle(color: Colors.white70)),
+            Expanded(
+              child: Slider(
+                min: 20,
+                max: 300,
+                value: _scaleSpan,
+                onChanged: (v) => setState(() => _scaleSpan = v),
+              ),
+            ),
+            Text(
+              '±${_scaleSpan.toInt()}',
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ScanPainter extends CustomPainter {
+  final List<double> samples;
+  final ScanDisplayMode mode;
+  final double scaleSpan;
+
+  _ScanPainter({
+    required this.samples,
+    required this.mode,
+    required this.scaleSpan,
+  });
+
+  Color _colorForDelta(double value) {
+    final norm = (value / scaleSpan).clamp(-1.0, 1.0);
+    if (norm < 0) {
+      return Color.lerp(Colors.cyan, Colors.blueAccent, -norm) ?? Colors.blue;
+    }
+    if (norm < 0.5) {
+      return Color.lerp(Colors.teal, Colors.amber, norm * 2) ?? Colors.amber;
+    }
+    return Color.lerp(Colors.amber, Colors.redAccent, (norm - 0.5) * 2) ??
+        Colors.red;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
+    if (samples.isEmpty) return;
 
-    double minV = values.reduce((a, b) => a < b ? a : b);
-    double maxV = values.reduce((a, b) => a > b ? a : b);
-    if ((maxV - minV).abs() < 0.001) {
-      maxV = minV + 1.0;
+    if (mode == ScanDisplayMode.heatmap) {
+      _paintHeatmap(canvas, size);
+    } else {
+      _paintSmoothLine(canvas, size);
+    }
+  }
+
+  void _paintSmoothLine(Canvas canvas, Size size) {
+    final zeroY = size.height * 0.5;
+    final gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, zeroY), Offset(size.width, zeroY), gridPaint);
+
+    final count = samples.length;
+    final stepX = count > 1 ? size.width / (count - 1) : size.width;
+
+    double mapY(double v) {
+      final norm = (v / scaleSpan).clamp(-1.0, 1.0);
+      return zeroY - norm * (size.height * 0.42);
     }
 
-    final barWidth = size.width / values.length;
+    final points = <Offset>[];
+    for (int i = 0; i < count; i++) {
+      points.add(Offset(i * stepX, mapY(samples[i])));
+    }
 
-    for (int i = 0; i < values.length; i++) {
-      final norm = ((values[i] - minV) / (maxV - minV)).clamp(0.0, 1.0);
-      final color = Color.lerp(Colors.blue, Colors.red, norm) ?? Colors.teal;
-      final paint = Paint()..color = color;
+    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+    for (int i = 0; i < points.length - 1; i++) {
+      final p0 = points[i];
+      final p1 = points[i + 1];
+      final mid = Offset((p0.dx + p1.dx) / 2, (p0.dy + p1.dy) / 2);
+      linePath.quadraticBezierTo(p0.dx, p0.dy, mid.dx, mid.dy);
+    }
+    linePath.lineTo(points.last.dx, points.last.dy);
 
-      final barHeight = (norm * (size.height - 20)).clamp(4.0, size.height - 10);
-      final left = i * barWidth;
-      final top = size.height - barHeight;
+    final areaPath = Path.from(linePath)
+      ..lineTo(points.last.dx, zeroY)
+      ..lineTo(points.first.dx, zeroY)
+      ..close();
 
+    final areaPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.redAccent.withValues(alpha: 0.28),
+          Colors.amber.withValues(alpha: 0.08),
+          Colors.cyan.withValues(alpha: 0.25),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+
+    canvas.drawPath(areaPath, areaPaint);
+
+    final strokePaint = Paint()
+      ..color = _colorForDelta(samples.last)
+      ..strokeWidth = 2.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPath(linePath, strokePaint);
+  }
+
+  void _paintHeatmap(Canvas canvas, Size size) {
+    const cols = 24;
+    const rows = 12;
+    final cellW = size.width / cols;
+    final cellH = size.height / rows;
+
+    final needed = cols * rows;
+    final start = math.max(0, samples.length - needed);
+    final window = samples.sublist(start);
+
+    final paint = Paint();
+    for (int i = 0; i < window.length; i++) {
+      final row = i ~/ cols;
+      final col = i % cols;
+      paint.color = _colorForDelta(window[i]).withValues(alpha: 0.9);
       canvas.drawRect(
-        Rect.fromLTWH(left, top, (barWidth - 1).clamp(1.0, barWidth), barHeight),
+        Rect.fromLTWH(col * cellW, row * cellH, cellW - 1, cellH - 1),
         paint,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant Scanner4DPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _ScanPainter oldDelegate) => true;
 }
