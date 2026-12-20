@@ -200,7 +200,6 @@ class _PiScannerHomePageState extends State<PiScannerHomePage> {
   void initState() {
     super.initState();
 
-    // اربط هنا دالة إرسال البلوتوث الفعلية لديك عند توفر حزمة HC-05
     _service.onSendBluetoothCommand = (cmd) async {
       debugPrint('BT CMD -> $cmd');
     };
@@ -612,7 +611,7 @@ class _ScanPainter extends CustomPainter {
   void _paintSmoothLine(Canvas canvas, Size size) {
     final zeroY = size.height * 0.5;
     final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
+      ..color = Colors.white.withOpacity(0.12)
       ..strokeWidth = 1;
     canvas.drawLine(Offset(0, zeroY), Offset(size.width, zeroY), gridPaint);
 
@@ -648,9 +647,9 @@ class _ScanPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Colors.redAccent.withValues(alpha: 0.28),
-          Colors.amber.withValues(alpha: 0.08),
-          Colors.cyan.withValues(alpha: 0.25),
+          Colors.redAccent.withOpacity(0.28),
+          Colors.amber.withOpacity(0.08),
+          Colors.cyan.withOpacity(0.25),
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
@@ -679,7 +678,7 @@ class _ScanPainter extends CustomPainter {
     for (int i = 0; i < window.length; i++) {
       final row = i ~/ cols;
       final col = i % cols;
-      paint.color = _colorForDelta(window[i]).withValues(alpha: 0.9);
+      paint.color = _colorForDelta(window[i]).withOpacity(0.9);
       canvas.drawRect(
         Rect.fromLTWH(col * cellW, row * cellH, cellW - 1, cellH - 1),
         paint,
