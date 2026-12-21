@@ -2,6 +2,24 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+void main() {
+  runApp(const PiScanner4DApp());
+}
+
+class PiScanner4DApp extends StatelessWidget {
+  const PiScanner4DApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'pi-scanner-4d',
+      theme: ThemeData.dark(),
+      home: const GridScanScreen(),
+    );
+  }
+}
+
 enum ScanPulseMode { onePulse, autoPulse }
 
 class GridScanController extends ChangeNotifier {
@@ -156,7 +174,7 @@ class GridScanController extends ChangeNotifier {
 
 Color heatColorForValue(double v, double maxAbs) {
   final norm = ((v / maxAbs + 1.0) / 2.0).clamp(0.0, 1.0);
-  final hue = (1.0 - norm) * 240.0; // 240 blue (-), 120 green (0), 0 red (+)
+  final hue = (1.0 - norm) * 240.0;
   return HSVColor.fromAHSV(1.0, hue, 1.0, 1.0).toColor();
 }
 
@@ -177,7 +195,7 @@ class GridScanScreen extends StatefulWidget {
 class _GridScanScreenState extends State<GridScanScreen> {
   final GridScanController ctrl = GridScanController();
   StreamSubscription<double>? _sub;
-  int viewTab = 0; // 0 = Matrix, 1 = 3D
+  int viewTab = 0;
   double yaw = 0.65;
 
   @override
@@ -457,7 +475,7 @@ class _GridHeatmapPainter extends CustomPainter {
     final borderPaint = Paint()..style = PaintingStyle.stroke..color = Colors.white24..strokeWidth = 1;
     final activePaint = Paint()..style = PaintingStyle.stroke..color = Colors.amber..strokeWidth = 2.5;
 
-    final labelStyle = const TextStyle(color: Colors.white60, fontSize: 10);
+    const labelStyle = TextStyle(color: Colors.white60, fontSize: 10);
     for (int r = 0; r < ctrl.rows; r++) {
       final y = padTop + r * cellH;
       final tp = TextPainter(
