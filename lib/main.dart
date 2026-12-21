@@ -28,6 +28,169 @@ class PiScanner4DApp extends StatelessWidget {
 
 enum TransportMode { hybrid, bluetoothOnly, wifiOnly }
 enum LinkStatus { disconnected, connecting, connected, error }
+enum AppLanguage { en, ar, fr, es }
+
+class AppStrings {
+  static const Map<AppLanguage, Map<String, String>> _data = {
+    AppLanguage.en: {
+      'scan3d': '3D Scan',
+      'liveScan': 'Live Scan',
+      'saved': 'Saved Sessions',
+      'filters': 'Filters & Grid',
+      'settings': 'Settings',
+      'bluetooth': 'Bluetooth',
+      'btDisconnected': 'BT: Disconnected',
+      'btConnected': 'BT',
+      'wifiOk': 'Wi-Fi: OK',
+      'wifiOff': 'Wi-Fi: --',
+      'language': 'Language',
+      'transportMode': 'Transport Mode',
+      'wifiIp': 'Wi-Fi IP',
+      'port': 'Port',
+      'connectWifi': 'Connect Wi-Fi TCP',
+      'smoothing': 'Signal Smoothing',
+      'scaleSpan': 'Scale Span',
+      'gridSize': 'Grid Size',
+      'cells': 'cells',
+      'zeroCal': 'Zero Calibration',
+      'startScan': 'Start Scan',
+      'stopSave': 'Stop & Save',
+      'start': 'Start',
+      'stop': 'Stop',
+      'points': 'Points',
+      'dragRotate': 'Drag to rotate 360° • Pinch to zoom',
+      'noSessions': 'No saved sessions yet.',
+      'session': 'Session',
+      'noPaired': 'No paired devices found. Pair HC-05 or GER 3D in Android Bluetooth settings first.',
+      'connectedTo': 'Connected to',
+      'failedConnect': 'Failed to connect',
+      'value': 'Value',
+      'baseline': 'Baseline',
+    },
+    AppLanguage.ar: {
+      'scan3d': 'المسح ثلاثي الأبعاد',
+      'liveScan': 'المسح المباشر',
+      'saved': 'الملفات المحفوظة',
+      'filters': 'التحليل والشبكة',
+      'settings': 'الإعدادات',
+      'bluetooth': 'البلوتوث',
+      'btDisconnected': 'بلوتوث: غير متصل',
+      'btConnected': 'بلوتوث',
+      'wifiOk': 'واي فاي: متصل',
+      'wifiOff': 'واي فاي: --',
+      'language': 'اللغة',
+      'transportMode': 'وضع الاتصال',
+      'wifiIp': 'عنوان Wi-Fi IP',
+      'port': 'المنفذ Port',
+      'connectWifi': 'اتصال Wi-Fi TCP',
+      'smoothing': 'تنعيم الإشارة',
+      'scaleSpan': 'مدى المقياس',
+      'gridSize': 'أبعاد الشبكة',
+      'cells': 'مربع',
+      'zeroCal': 'معايرة الصفر',
+      'startScan': 'بدء المسح',
+      'stopSave': 'إيقاف وحفظ',
+      'start': 'بدء',
+      'stop': 'إيقاف',
+      'points': 'النقاط',
+      'dragRotate': 'اسحب للدوران 360° • قرّب للتكبير',
+      'noSessions': 'لا توجد جلسات محفوظة بعد.',
+      'session': 'جلسة',
+      'noPaired': 'لا توجد أجهزة مقترنة. قم بإقران HC-05 أو GER 3D من إعدادات البلوتوث أولاً.',
+      'connectedTo': 'تم الاتصال بـ',
+      'failedConnect': 'تعذر الاتصال',
+      'value': 'القيمة',
+      'baseline': 'الأساس',
+    },
+    AppLanguage.fr: {
+      'scan3d': 'Scan 3D',
+      'liveScan': 'Scan direct',
+      'saved': 'Sessions enregistrées',
+      'filters': 'Filtres & Grille',
+      'settings': 'Paramètres',
+      'bluetooth': 'Bluetooth',
+      'btDisconnected': 'BT : Déconnecté',
+      'btConnected': 'BT',
+      'wifiOk': 'Wi-Fi : OK',
+      'wifiOff': 'Wi-Fi : --',
+      'language': 'Langue',
+      'transportMode': 'Mode de connexion',
+      'wifiIp': 'IP Wi-Fi',
+      'port': 'Port',
+      'connectWifi': 'Connexion Wi-Fi TCP',
+      'smoothing': 'Lissage du signal',
+      'scaleSpan': 'Échelle',
+      'gridSize': 'Taille de grille',
+      'cells': 'cellules',
+      'zeroCal': 'Calibration zéro',
+      'startScan': 'Démarrer scan',
+      'stopSave': 'Arrêter & Sauver',
+      'start': 'Démarrer',
+      'stop': 'Arrêter',
+      'points': 'Points',
+      'dragRotate': 'Glisser 360° • Pincer pour zoomer',
+      'noSessions': 'Aucune session enregistrée.',
+      'session': 'Session',
+      'noPaired': 'Aucun appareil appairé. Associez HC-05 ou GER 3D dans les paramètres Bluetooth.',
+      'connectedTo': 'Connecté à',
+      'failedConnect': 'Échec de connexion',
+      'value': 'Valeur',
+      'baseline': 'Base',
+    },
+    AppLanguage.es: {
+      'scan3d': 'Escaneo 3D',
+      'liveScan': 'Escaneo en vivo',
+      'saved': 'Sesiones guardadas',
+      'filters': 'Filtros y Cuadrícula',
+      'settings': 'Ajustes',
+      'bluetooth': 'Bluetooth',
+      'btDisconnected': 'BT: Desconectado',
+      'btConnected': 'BT',
+      'wifiOk': 'Wi-Fi: OK',
+      'wifiOff': 'Wi-Fi: --',
+      'language': 'Idioma',
+      'transportMode': 'Modo de conexión',
+      'wifiIp': 'IP Wi-Fi',
+      'port': 'Puerto',
+      'connectWifi': 'Conectar Wi-Fi TCP',
+      'smoothing': 'Suavizado de señal',
+      'scaleSpan': 'Rango de escala',
+      'gridSize': 'Tamaño de cuadrícula',
+      'cells': 'celdas',
+      'zeroCal': 'Calibración cero',
+      'startScan': 'Iniciar escaneo',
+      'stopSave': 'Detener y guardar',
+      'start': 'Iniciar',
+      'stop': 'Detener',
+      'points': 'Puntos',
+      'dragRotate': 'Arrastra 360° • Pellizca para zoom',
+      'noSessions': 'Sin sesiones guardadas.',
+      'session': 'Sesión',
+      'noPaired': 'No hay dispositivos emparejados. Empareja HC-05 o GER 3D en Ajustes Bluetooth.',
+      'connectedTo': 'Conectado a',
+      'failedConnect': 'Error de conexión',
+      'value': 'Valor',
+      'baseline': 'Base',
+    },
+  };
+
+  static String get(AppLanguage lang, String key) {
+    return _data[lang]?[key] ?? _data[AppLanguage.en]![key] ?? key;
+  }
+
+  static String label(AppLanguage lang) {
+    switch (lang) {
+      case AppLanguage.ar:
+        return 'العربية';
+      case AppLanguage.fr:
+        return 'Français';
+      case AppLanguage.es:
+        return 'Español';
+      case AppLanguage.en:
+        return 'English';
+    }
+  }
+}
 
 class ScanSession {
   final String id;
@@ -86,11 +249,13 @@ class HybridConnectionService extends ChangeNotifier {
       StreamController<double>.broadcast();
   Stream<double> get samplesStream => _samplesController.stream;
 
-  String get statusSummary {
+  String statusSummary(AppLanguage lang) {
     final bt = bluetoothStatus == LinkStatus.connected
-        ? 'BT: $bluetoothDeviceLabel'
-        : 'BT: Disconnected';
-    final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi: OK' : 'Wi-Fi: --';
+        ? '${AppStrings.get(lang, 'btConnected')}: $bluetoothDeviceLabel'
+        : AppStrings.get(lang, 'btDisconnected');
+    final wf = wifiStatus == LinkStatus.connected
+        ? AppStrings.get(lang, 'wifiOk')
+        : AppStrings.get(lang, 'wifiOff');
     return '$bt  •  $wf';
   }
 
@@ -287,6 +452,7 @@ class HybridConnectionService extends ChangeNotifier {
 class ScannerController extends ChangeNotifier {
   final HybridConnectionService service = HybridConnectionService();
 
+  AppLanguage language = AppLanguage.ar;
   int gridRows = 5;
   int gridCols = 5;
   double baseline = 0;
@@ -306,6 +472,16 @@ class ScannerController extends ChangeNotifier {
   ScannerController() {
     _sub = service.samplesStream.listen(_onSample);
     _loadSessions();
+  }
+
+  String tr(String key) => AppStrings.get(language, key);
+
+  TextDirection get textDirection =>
+      language == AppLanguage.ar ? TextDirection.rtl : TextDirection.ltr;
+
+  void setLanguage(AppLanguage lang) {
+    language = lang;
+    notifyListeners();
   }
 
   int get totalCells => gridRows * gridCols;
@@ -491,11 +667,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       backgroundColor: const Color(0xFF122230),
       builder: (ctx) {
         if (devices.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(20),
-            child: Text(
-              'No paired devices found. Pair HC-05 or GER 3D in Android Bluetooth settings first.',
-            ),
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(_ctrl.tr('noPaired')),
           );
         }
         return ListView.separated(
@@ -516,8 +690,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   SnackBar(
                     content: Text(
                       ok
-                          ? 'Connected to ${d.name ?? d.address}'
-                          : 'Failed to connect',
+                          ? '${_ctrl.tr('connectedTo')} ${d.name ?? d.address}'
+                          : _ctrl.tr('failedConnect'),
                     ),
                   ),
                 );
@@ -539,7 +713,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
         final tiles = [
           _MenuTileData(
-            title: '3D Scan',
+            title: _ctrl.tr('scan3d'),
             icon: Icons.view_in_ar,
             accent: const Color(0xFF00D4FF),
             onTap: () => Navigator.push(
@@ -548,7 +722,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'Live Scan',
+            title: _ctrl.tr('liveScan'),
             icon: Icons.show_chart,
             accent: const Color(0xFF16DB65),
             onTap: () => Navigator.push(
@@ -557,7 +731,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'Saved Sessions',
+            title: _ctrl.tr('saved'),
             icon: Icons.folder_copy,
             accent: const Color(0xFFFFBE0B),
             onTap: () => Navigator.push(
@@ -566,7 +740,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'Filters & Grid',
+            title: _ctrl.tr('filters'),
             icon: Icons.tune,
             accent: const Color(0xFF4CC9F0),
             onTap: () => Navigator.push(
@@ -577,7 +751,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'Settings',
+            title: _ctrl.tr('settings'),
             icon: Icons.settings,
             accent: const Color(0xFF90E0EF),
             onTap: () => Navigator.push(
@@ -586,152 +760,159 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'Bluetooth',
+            title: _ctrl.tr('bluetooth'),
             icon: Icons.bluetooth_searching,
             accent: const Color(0xFF3A86FF),
             onTap: _openBluetoothSheet,
           ),
         ];
 
-        return Scaffold(
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF142737),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF159A74),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'PI 4D PRO',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: connected
-                              ? () {
-                                  _ctrl.service.disconnectBluetooth();
-                                  _ctrl.service.disconnectWifi();
-                                }
-                              : _openBluetoothSheet,
-                          icon: const Icon(Icons.bluetooth),
-                        ),
-                        Expanded(
-                          child: InkWell(
-                            onTap: _openBluetoothSheet,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: connected
-                                    ? const Color(0xFF14452F)
-                                    : const Color(0xFF5A1D24),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: connected
-                                      ? Colors.greenAccent.withOpacity(0.5)
-                                      : Colors.redAccent.withOpacity(0.6),
-                                ),
-                              ),
-                              child: Text(
-                                _ctrl.service.statusSummary,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Expanded(
-                    child: GridView.builder(
-                      itemCount: tiles.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 0.92,
+        return Directionality(
+          textDirection: _ctrl.textDirection,
+          child: Scaffold(
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      itemBuilder: (_, i) {
-                        final t = tiles[i];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          onTap: t.onTap,
-                          child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF142737),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  t.accent.withOpacity(0.24),
-                                  const Color(0xFF11202D),
+                              color: const Color(0xFF159A74),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'PI 4D PRO',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            onPressed: connected
+                                ? () {
+                                    _ctrl.service.disconnectBluetooth();
+                                    _ctrl.service.disconnectWifi();
+                                  }
+                                : _openBluetoothSheet,
+                            icon: const Icon(Icons.bluetooth),
+                          ),
+                          Expanded(
+                            child: InkWell(
+                              onTap: _openBluetoothSheet,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: connected
+                                      ? const Color(0xFF14452F)
+                                      : const Color(0xFF5A1D24),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: connected
+                                        ? Colors.greenAccent.withOpacity(0.5)
+                                        : Colors.redAccent.withOpacity(0.6),
+                                  ),
+                                ),
+                                child: Text(
+                                  _ctrl.service.statusSummary(_ctrl.language),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Expanded(
+                      child: GridView.builder(
+                        itemCount: tiles.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.92,
+                        ),
+                        itemBuilder: (_, i) {
+                          final t = tiles[i];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: t.onTap,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    t.accent.withOpacity(0.24),
+                                    const Color(0xFF11202D),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: t.accent.withOpacity(0.45),
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(18),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: t.accent,
+                                        width: 2.5,
+                                      ),
+                                      color: Colors.black.withOpacity(0.25),
+                                    ),
+                                    child:
+                                        Icon(t.icon, size: 42, color: t.accent),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    t.title,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ],
                               ),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: t.accent.withOpacity(0.45),
-                              ),
                             ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(18),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: t.accent,
-                                      width: 2.5,
-                                    ),
-                                    color: Colors.black.withOpacity(0.25),
-                                  ),
-                                  child: Icon(t.icon, size: 42, color: t.accent),
-                                ),
-                                const SizedBox(height: 14),
-                                Text(
-                                  t.title,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -785,128 +966,127 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
       animation: c,
       builder: (context, _) {
         final filledCount = c.gridValues.where((v) => v != 0).length;
-        return Scaffold(
-          appBar: AppBar(
-            title: Text('3D Scan (${c.gridRows}x${c.gridCols})'),
-            actions: [
-              IconButton(
-                tooltip: 'Filters',
-                icon: const Icon(Icons.tune),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => FilterAnalysisScreen(ctrl: c),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Reset View',
-                icon: const Icon(Icons.refresh),
-                onPressed: _resetView,
-              ),
-              IconButton(
-                tooltip: 'Values',
-                icon: Icon(
-                  Icons.grid_on,
-                  color: _showGridValues ? Colors.cyanAccent : null,
-                ),
-                onPressed: () =>
-                    setState(() => _showGridValues = !_showGridValues),
-              ),
-              IconButton(
-                tooltip: 'Quad Frame',
-                icon: Icon(
-                  Icons.view_in_ar,
-                  color: _showQuadFrame ? Colors.cyanAccent : null,
-                ),
-                onPressed: () =>
-                    setState(() => _showQuadFrame = !_showQuadFrame),
-              ),
-            ],
-          ),
-          body: Column(
-            children: [
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Points: $filledCount / ${c.totalCells}'),
-                    const Text('Drag to rotate 360° • Pinch to zoom'),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: GestureDetector(
-                  onScaleStart: (_) {},
-                  onScaleUpdate: (details) {
-                    setState(() {
-                      _rotZ += details.focalPointDelta.dx * 0.012;
-                      _rotX = (_rotX - details.focalPointDelta.dy * 0.012)
-                          .clamp(0.25, 1.45);
-                      if (details.scale != 1.0) {
-                        _zoom = (_zoom * details.scale).clamp(0.65, 2.2);
-                      }
-                    });
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF070C12),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: CustomPaint(
-                      painter: _Surface3DPainter(
-                        values: c.gridValues,
-                        rows: c.gridRows,
-                        cols: c.gridCols,
-                        scaleSpan: c.scaleSpan,
-                        rotX: _rotX,
-                        rotZ: _rotZ,
-                        zoom: _zoom,
-                        showValues: _showGridValues,
-                        showQuadFrame: _showQuadFrame,
-                      ),
-                      child: const SizedBox.expand(),
+        return Directionality(
+          textDirection: c.textDirection,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text('${c.tr('scan3d')} (${c.gridRows}×${c.gridCols})'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.tune),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => FilterAnalysisScreen(ctrl: c),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF159A74),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        onPressed: c.isScanning ? null : () => c.startScan(),
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('Start Scan'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFD62828),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        onPressed: c.isScanning
-                            ? () => c.stopScan(autoSave: true)
-                            : null,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('Stop & Save'),
-                      ),
-                    ),
-                  ],
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _resetView,
                 ),
-              ),
-            ],
+                IconButton(
+                  icon: Icon(
+                    Icons.grid_on,
+                    color: _showGridValues ? Colors.cyanAccent : null,
+                  ),
+                  onPressed: () =>
+                      setState(() => _showGridValues = !_showGridValues),
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.view_in_ar,
+                    color: _showQuadFrame ? Colors.cyanAccent : null,
+                  ),
+                  onPressed: () =>
+                      setState(() => _showQuadFrame = !_showQuadFrame),
+                ),
+              ],
+            ),
+            body: Column(
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('${c.tr('points')}: $filledCount / ${c.totalCells}'),
+                      Text(c.tr('dragRotate')),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    onScaleStart: (_) {},
+                    onScaleUpdate: (details) {
+                      setState(() {
+                        _rotZ += details.focalPointDelta.dx * 0.012;
+                        _rotX = (_rotX - details.focalPointDelta.dy * 0.012)
+                            .clamp(0.25, 1.45);
+                        if (details.scale != 1.0) {
+                          _zoom = (_zoom * details.scale).clamp(0.65, 2.2);
+                        }
+                      });
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF070C12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: CustomPaint(
+                        painter: _Surface3DPainter(
+                          values: c.gridValues,
+                          rows: c.gridRows,
+                          cols: c.gridCols,
+                          scaleSpan: c.scaleSpan,
+                          rotX: _rotX,
+                          rotZ: _rotZ,
+                          zoom: _zoom,
+                          showValues: _showGridValues,
+                          showQuadFrame: _showQuadFrame,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF159A74),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          onPressed: c.isScanning ? null : () => c.startScan(),
+                          icon: const Icon(Icons.play_arrow),
+                          label: Text(c.tr('startScan')),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD62828),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          onPressed: c.isScanning
+                              ? () => c.stopScan(autoSave: true)
+                              : null,
+                          icon: const Icon(Icons.stop),
+                          label: Text(c.tr('stopSave')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -1083,70 +1263,73 @@ class LiveScanScreen extends StatelessWidget {
       animation: ctrl,
       builder: (context, _) {
         final current = ctrl.liveSeries.isEmpty ? 0.0 : ctrl.liveSeries.last;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Live Scan'),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: ctrl.resetGrid,
-              ),
-            ],
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                Text(
-                  'Value: ${current.toStringAsFixed(2)}  •  Baseline: ${ctrl.baseline.toStringAsFixed(1)}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0C1722),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: CustomPaint(
-                      painter: _WavePainter(ctrl.liveSeries, ctrl.scaleSpan),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: ctrl.isScanning ? null : () => ctrl.startScan(),
-                        child: const Text('Start'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: ctrl.calibrateZero,
-                        child: const Text('Zero Cal'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.redAccent,
-                        ),
-                        onPressed: ctrl.isScanning ? () => ctrl.stopScan() : null,
-                        child: const Text('Stop'),
-                      ),
-                    ),
-                  ],
+        return Directionality(
+          textDirection: ctrl.textDirection,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(ctrl.tr('liveScan')),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: ctrl.resetGrid,
                 ),
               ],
+            ),
+            body: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  Text(
+                    '${ctrl.tr('value')}: ${current.toStringAsFixed(2)}  •  ${ctrl.tr('baseline')}: ${ctrl.baseline.toStringAsFixed(1)}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0C1722),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: CustomPaint(
+                        painter: _WavePainter(ctrl.liveSeries, ctrl.scaleSpan),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: ctrl.isScanning ? null : () => ctrl.startScan(),
+                          child: Text(ctrl.tr('start')),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: ctrl.calibrateZero,
+                          child: Text(ctrl.tr('zeroCal')),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.redAccent,
+                          ),
+                          onPressed: ctrl.isScanning ? () => ctrl.stopScan() : null,
+                          child: Text(ctrl.tr('stop')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -1206,77 +1389,78 @@ class FilterAnalysisScreen extends StatelessWidget {
       animation: ctrl,
       builder: (context, _) {
         final size = ctrl.gridRows;
-        return Scaffold(
-          appBar: AppBar(title: const Text('Filters & Grid')),
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SwitchListTile(
-                  title: const Text('Signal Smoothing'),
-                  value: ctrl.smoothingEnabled,
-                  onChanged: (v) {
-                    ctrl.smoothingEnabled = v;
-                    ctrl.notifyListeners();
-                  },
-                ),
-                const SizedBox(height: 12),
-                Text('Scale Span: ±${ctrl.scaleSpan.toInt()}'),
-                Slider(
-                  min: 20,
-                  max: 300,
-                  value: ctrl.scaleSpan,
-                  onChanged: (v) {
-                    ctrl.scaleSpan = v;
-                    ctrl.notifyListeners();
-                  },
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Grid Size: ${size}x$size (${size * size} cells)',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+        return Directionality(
+          textDirection: ctrl.textDirection,
+          child: Scaffold(
+            appBar: AppBar(title: Text(ctrl.tr('filters'))),
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile(
+                    title: Text(ctrl.tr('smoothing')),
+                    value: ctrl.smoothingEnabled,
+                    onChanged: (v) {
+                      ctrl.smoothingEnabled = v;
+                      ctrl.notifyListeners();
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text('${ctrl.tr('scaleSpan')}: ±${ctrl.scaleSpan.toInt()}'),
+                  Slider(
+                    min: 20,
+                    max: 300,
+                    value: ctrl.scaleSpan,
+                    onChanged: (v) {
+                      ctrl.scaleSpan = v;
+                      ctrl.notifyListeners();
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${ctrl.tr('gridSize')}: $size×$size (${size * size} ${ctrl.tr('cells')})',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Decrease',
-                          onPressed: size > 1
-                              ? () => ctrl.setGridSize(size - 1)
-                              : null,
-                          icon: const Icon(Icons.remove_circle_outline),
-                        ),
-                        IconButton(
-                          tooltip: 'Increase',
-                          onPressed: size < 10
-                              ? () => ctrl.setGridSize(size + 1)
-                              : null,
-                          icon: const Icon(Icons.add_circle_outline),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                Slider(
-                  min: 1,
-                  max: 10,
-                  divisions: 9,
-                  label: '${size}x$size',
-                  value: size.toDouble(),
-                  onChanged: (v) => ctrl.setGridSize(v.round()),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: ctrl.calibrateZero,
-                  child: const Text('Zero Calibration'),
-                ),
-              ],
+                      Row(
+                        children: [
+                          IconButton(
+                            onPressed: size > 1
+                                ? () => ctrl.setGridSize(size - 1)
+                                : null,
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                          IconButton(
+                            onPressed: size < 10
+                                ? () => ctrl.setGridSize(size + 1)
+                                : null,
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    min: 1,
+                    max: 10,
+                    divisions: 9,
+                    label: '$size×$size',
+                    value: size.toDouble(),
+                    onChanged: (v) => ctrl.setGridSize(v.round()),
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: ctrl.calibrateZero,
+                    child: Text(ctrl.tr('zeroCal')),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -1291,31 +1475,34 @@ class SavedSessionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Saved Sessions')),
-      body: ctrl.savedSessions.isEmpty
-          ? const Center(child: Text('No saved sessions yet.'))
-          : ListView.builder(
-              itemCount: ctrl.savedSessions.length,
-              itemBuilder: (_, i) {
-                final s = ctrl.savedSessions[i];
-                return ListTile(
-                  leading: const Icon(Icons.grid_view, color: Colors.amber),
-                  title: Text('Session ${s.rows}x${s.cols}'),
-                  subtitle: Text(s.createdAt.toLocal().toString()),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    ctrl.loadSession(s);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => Scan3DScreen(ctrl: ctrl),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+    return Directionality(
+      textDirection: ctrl.textDirection,
+      child: Scaffold(
+        appBar: AppBar(title: Text(ctrl.tr('saved'))),
+        body: ctrl.savedSessions.isEmpty
+            ? Center(child: Text(ctrl.tr('noSessions')))
+            : ListView.builder(
+                itemCount: ctrl.savedSessions.length,
+                itemBuilder: (_, i) {
+                  final s = ctrl.savedSessions[i];
+                  return ListTile(
+                    leading: const Icon(Icons.grid_view, color: Colors.amber),
+                    title: Text('${ctrl.tr('session')} ${s.rows}×${s.cols}'),
+                    subtitle: Text(s.createdAt.toLocal().toString()),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      ctrl.loadSession(s);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => Scan3DScreen(ctrl: ctrl),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+      ),
     );
   }
 }
@@ -1349,62 +1536,90 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final svc = widget.ctrl.service;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Transport Mode'),
-            const SizedBox(height: 8),
-            SegmentedButton<TransportMode>(
-              segments: const [
-                ButtonSegment(
-                  value: TransportMode.hybrid,
-                  label: Text('Hybrid'),
+    final c = widget.ctrl;
+    final svc = c.service;
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([c, svc]),
+      builder: (context, _) {
+        return Directionality(
+          textDirection: c.textDirection,
+          child: Scaffold(
+            appBar: AppBar(title: Text(c.tr('settings'))),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  c.tr('language'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                ButtonSegment(
-                  value: TransportMode.bluetoothOnly,
-                  label: Text('BT'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AppLanguage.values.map((lang) {
+                    final selected = c.language == lang;
+                    return ChoiceChip(
+                      label: Text(AppStrings.label(lang)),
+                      selected: selected,
+                      onSelected: (_) => c.setLanguage(lang),
+                    );
+                  }).toList(),
                 ),
-                ButtonSegment(
-                  value: TransportMode.wifiOnly,
-                  label: Text('Wi-Fi'),
+                const SizedBox(height: 20),
+                Text(
+                  c.tr('transportMode'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<TransportMode>(
+                  segments: const [
+                    ButtonSegment(
+                      value: TransportMode.hybrid,
+                      label: Text('Hybrid'),
+                    ),
+                    ButtonSegment(
+                      value: TransportMode.bluetoothOnly,
+                      label: Text('BT'),
+                    ),
+                    ButtonSegment(
+                      value: TransportMode.wifiOnly,
+                      label: Text('Wi-Fi'),
+                    ),
+                  ],
+                  selected: {svc.mode},
+                  onSelectionChanged: (v) => svc.setMode(v.first),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _ipCtrl,
+                  decoration: InputDecoration(
+                    labelText: c.tr('wifiIp'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _portCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: c.tr('port'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () {
+                    final port = int.tryParse(_portCtrl.text) ?? 8080;
+                    svc.connectWifi(host: _ipCtrl.text, port: port);
+                  },
+                  child: Text(c.tr('connectWifi')),
                 ),
               ],
-              selected: {svc.mode},
-              onSelectionChanged: (v) => setState(() => svc.setMode(v.first)),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _ipCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Wi-Fi IP',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _portCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Port',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () {
-                final port = int.tryParse(_portCtrl.text) ?? 8080;
-                svc.connectWifi(host: _ipCtrl.text, port: port);
-              },
-              child: const Text('Connect Wi-Fi TCP'),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
