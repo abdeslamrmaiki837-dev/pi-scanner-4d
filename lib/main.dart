@@ -89,9 +89,9 @@ class HybridConnectionService extends ChangeNotifier {
 
   String get statusSummary {
     final bt = bluetoothStatus == LinkStatus.connected
-        ? 'متصل: $bluetoothDeviceLabel'
-        : 'غير متصل';
-    final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi متصل' : 'Wi-Fi --';
+        ? 'BT: $bluetoothDeviceLabel'
+        : 'BT: Disconnected';
+    final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi: OK' : 'Wi-Fi: --';
     return '$bt  •  $wf';
   }
 
@@ -496,7 +496,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           return const Padding(
             padding: EdgeInsets.all(20),
             child: Text(
-              'لا توجد أجهزة مقترنة. قم بإقران HC-05 أو GER 3D من إعدادات البلوتوث أولاً.',
+              'No paired devices found. Pair HC-05 or GER 3D in Android Bluetooth settings first.',
             ),
           );
         }
@@ -508,7 +508,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             final d = devices[i];
             return ListTile(
               leading: const Icon(Icons.bluetooth, color: Colors.cyanAccent),
-              title: Text(d.name ?? 'جهاز بلوتوث'),
+              title: Text(d.name ?? 'Bluetooth Device'),
               subtitle: Text(d.address),
               onTap: () async {
                 Navigator.pop(ctx);
@@ -516,8 +516,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content:
-                        Text(ok ? 'تم الاتصال بـ ${d.name}' : 'تعذر الاتصال'),
+                    content: Text(
+                      ok
+                          ? 'Connected to ${d.name ?? d.address}'
+                          : 'Failed to connect',
+                    ),
                   ),
                 );
               },
@@ -538,7 +541,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
         final tiles = [
           _MenuTileData(
-            title: 'المسح ثلاثي الأبعاد',
+            title: '3D Scan',
             icon: Icons.view_in_ar,
             accent: const Color(0xFF00D4FF),
             onTap: () => Navigator.push(
@@ -547,7 +550,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'المسح المباشر',
+            title: 'Live Scan',
             icon: Icons.show_chart,
             accent: const Color(0xFF16DB65),
             onTap: () => Navigator.push(
@@ -556,7 +559,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'الملفات المحفوظة',
+            title: 'Saved Sessions',
             icon: Icons.folder_copy,
             accent: const Color(0xFFFFBE0B),
             onTap: () => Navigator.push(
@@ -565,7 +568,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'التحليل والفلترة',
+            title: 'Filters & Grid',
             icon: Icons.tune,
             accent: const Color(0xFF4CC9F0),
             onTap: () => Navigator.push(
@@ -576,7 +579,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'الإعدادات',
+            title: 'Settings',
             icon: Icons.settings,
             accent: const Color(0xFF90E0EF),
             onTap: () => Navigator.push(
@@ -585,7 +588,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           _MenuTileData(
-            title: 'البلوتوث',
+            title: 'Bluetooth',
             icon: Icons.bluetooth_searching,
             accent: const Color(0xFF3A86FF),
             onTap: _openBluetoothSheet,
@@ -786,10 +789,10 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
         final filledCount = c.gridValues.where((v) => v != 0).length;
         return Scaffold(
           appBar: AppBar(
-            title: Text('المسح 3D (${c.gridRows}×${c.gridCols})'),
+            title: Text('3D Scan (${c.gridRows}x${c.gridCols})'),
             actions: [
               IconButton(
-                tooltip: 'الفلتر',
+                tooltip: 'Filters',
                 icon: const Icon(Icons.tune),
                 onPressed: () => Navigator.push(
                   context,
@@ -799,12 +802,12 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
                 ),
               ),
               IconButton(
-                tooltip: 'إعادة تعيين',
+                tooltip: 'Reset View',
                 icon: const Icon(Icons.refresh),
                 onPressed: _resetView,
               ),
               IconButton(
-                tooltip: 'شبكة القيم',
+                tooltip: 'Values',
                 icon: Icon(
                   Icons.grid_on,
                   color: _showGridValues ? Colors.cyanAccent : null,
@@ -813,7 +816,7 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
                     setState(() => _showGridValues = !_showGridValues),
               ),
               IconButton(
-                tooltip: 'العرض الرباعي 3D',
+                tooltip: 'Quad Frame',
                 icon: Icon(
                   Icons.view_in_ar,
                   color: _showQuadFrame ? Colors.cyanAccent : null,
@@ -831,8 +834,8 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('نقاط المسح: $filledCount / ${c.totalCells}'),
-                    const Text('اسحب للدوران 360° • قرّب للتكبير'),
+                    Text('Points: $filledCount / ${c.totalCells}'),
+                    const Text('Drag to rotate 360° • Pinch to zoom'),
                   ],
                 ),
               ),
@@ -885,7 +888,7 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
                         ),
                         onPressed: c.isScanning ? null : () => c.startScan(),
                         icon: const Icon(Icons.play_arrow),
-                        label: const Text('بدء المسح'),
+                        label: const Text('Start Scan'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -899,7 +902,7 @@ class _Scan3DScreenState extends State<Scan3DScreen> {
                             ? () => c.stopScan(autoSave: true)
                             : null,
                         icon: const Icon(Icons.stop),
-                        label: const Text('إيقاف وحفظ'),
+                        label: const Text('Stop & Save'),
                       ),
                     ),
                   ],
@@ -1084,7 +1087,7 @@ class LiveScanScreen extends StatelessWidget {
         final current = ctrl.liveSeries.isEmpty ? 0.0 : ctrl.liveSeries.last;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('المسح المباشر'),
+            title: const Text('Live Scan'),
             actions: [
               IconButton(
                 icon: const Icon(Icons.delete_outline),
@@ -1097,7 +1100,7 @@ class LiveScanScreen extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  'القراءة الحالية: ${current.toStringAsFixed(2)}  •  Baseline: ${ctrl.baseline.toStringAsFixed(1)}',
+                  'Value: ${current.toStringAsFixed(2)}  •  Baseline: ${ctrl.baseline.toStringAsFixed(1)}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -1123,14 +1126,14 @@ class LiveScanScreen extends StatelessWidget {
                     Expanded(
                       child: FilledButton(
                         onPressed: ctrl.isScanning ? null : () => ctrl.startScan(),
-                        child: const Text('بدء'),
+                        child: const Text('Start'),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton(
                         onPressed: ctrl.calibrateZero,
-                        child: const Text('معايرة 0'),
+                        child: const Text('Zero Cal'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1140,7 +1143,7 @@ class LiveScanScreen extends StatelessWidget {
                           backgroundColor: Colors.redAccent,
                         ),
                         onPressed: ctrl.isScanning ? () => ctrl.stopScan() : null,
-                        child: const Text('إيقاف'),
+                        child: const Text('Stop'),
                       ),
                     ),
                   ],
@@ -1206,14 +1209,14 @@ class FilterAnalysisScreen extends StatelessWidget {
       builder: (context, _) {
         final size = ctrl.gridRows;
         return Scaffold(
-          appBar: AppBar(title: const Text('التحليل والفلترة')),
+          appBar: AppBar(title: const Text('Filters & Grid')),
           body: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SwitchListTile(
-                  title: const Text('تنعيم الإشارة (Smoothing)'),
+                  title: const Text('Signal Smoothing'),
                   value: ctrl.smoothingEnabled,
                   onChanged: (v) {
                     ctrl.smoothingEnabled = v;
@@ -1221,7 +1224,7 @@ class FilterAnalysisScreen extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 12),
-                Text('مدى المقياس: ±${ctrl.scaleSpan.toInt()}'),
+                Text('Scale Span: ±${ctrl.scaleSpan.toInt()}'),
                 Slider(
                   min: 20,
                   max: 300,
@@ -1236,7 +1239,7 @@ class FilterAnalysisScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'أبعاد شبكة المسح: $size×$size (${size * size} مربع)',
+                      'Grid Size: ${size}x$size (${size * size} cells)',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -1245,14 +1248,14 @@ class FilterAnalysisScreen extends StatelessWidget {
                     Row(
                       children: [
                         IconButton(
-                          tooltip: 'تصغير',
+                          tooltip: 'Decrease',
                           onPressed: size > 1
                               ? () => ctrl.setGridSize(size - 1)
                               : null,
                           icon: const Icon(Icons.remove_circle_outline),
                         ),
                         IconButton(
-                          tooltip: 'تكبير',
+                          tooltip: 'Increase',
                           onPressed: size < 10
                               ? () => ctrl.setGridSize(size + 1)
                               : null,
@@ -1266,14 +1269,14 @@ class FilterAnalysisScreen extends StatelessWidget {
                   min: 1,
                   max: 10,
                   divisions: 9,
-                  label: '$size×$size',
+                  label: '${size}x$size',
                   value: size.toDouble(),
                   onChanged: (v) => ctrl.setGridSize(v.round()),
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton(
                   onPressed: ctrl.calibrateZero,
-                  child: const Text('معايرة نقطة الصفر'),
+                  child: const Text('Zero Calibration'),
                 ),
               ],
             ),
@@ -1291,16 +1294,16 @@ class SavedSessionsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الملفات المحفوظة')),
+      appBar: AppBar(title: const Text('Saved Sessions')),
       body: ctrl.savedSessions.isEmpty
-          ? const Center(child: Text('لا توجد جلسات محفوظة بعد.'))
+          ? const Center(child: Text('No saved sessions yet.'))
           : ListView.builder(
               itemCount: ctrl.savedSessions.length,
               itemBuilder: (_, i) {
                 final s = ctrl.savedSessions[i];
                 return ListTile(
                   leading: const Icon(Icons.grid_view, color: Colors.amber),
-                  title: Text('جلسة ${s.rows}×${s.cols}'),
+                  title: Text('Session ${s.rows}x${s.cols}'),
                   subtitle: Text(s.createdAt.toLocal().toString()),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
@@ -1350,13 +1353,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final svc = widget.ctrl.service;
     return Scaffold(
-      appBar: AppBar(title: const Text('الإعدادات')),
+      appBar: AppBar(title: const Text('Settings')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('وضع الاتصال'),
+            const Text('Transport Mode'),
             const SizedBox(height: 8),
             SegmentedButton<TransportMode>(
               segments: const [
@@ -1399,7 +1402,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 final port = int.tryParse(_portCtrl.text) ?? 8080;
                 svc.connectWifi(host: _ipCtrl.text, port: port);
               },
-              child: const Text('اتصال Wi-Fi TCP'),
+              child: const Text('Connect Wi-Fi TCP'),
             ),
           ],
         ),
