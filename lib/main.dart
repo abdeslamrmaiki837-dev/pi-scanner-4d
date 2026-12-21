@@ -41,29 +41,8 @@ class AppStrings {
   final AppLanguage lang;
   const AppStrings(this.lang);
 
-  LanguageMeta get meta => kSupportedLanguages.firstWhere((e) => e.lang == lang, orElse: () => kSupportedLanguages[1]);
+  LanguageMeta get meta => kSupportedLanguages.firstWhere((e) => e.lang == lang, orElse: () => kSupportedLanguages.first);
   bool get isRtl => meta.isRtl;
-
-  static AppLanguage resolveFromLocale(Locale locale) {
-    switch (locale.languageCode.toLowerCase()) {
-      case 'ar':
-        return AppLanguage.ar;
-      case 'fr':
-        return AppLanguage.fr;
-      case 'es':
-        return AppLanguage.es;
-      case 'it':
-        return AppLanguage.it;
-      case 'de':
-        return AppLanguage.de;
-      case 'tr':
-        return AppLanguage.tr;
-      case 'pt':
-        return AppLanguage.pt;
-      default:
-        return AppLanguage.en;
-    }
-  }
 
   String t(String ar, String en, String fr, String es, String it, String de, String tr, String pt) {
     switch (lang) {
@@ -108,6 +87,9 @@ class AppStrings {
   String get languageLabel => t('اللغة (8 لغات)', 'Language (8)', 'Langue (8)', 'Idioma (8)', 'Lingua (8)', 'Sprache (8)', 'Dil (8)', 'Idioma (8)');
   String get recordPoint => t('تسجيل نقطة (+1)', 'Record (+1)', 'Enregistrer (+1)', 'Registrar (+1)', 'Registra (+1)', 'Punkt (+1)', 'Ekle (+1)', 'Registrar (+1)');
   String get undo => t('تراجع', 'Undo', 'Annuler', 'Deshacer', 'Annulla', 'Rückgängig', 'Geri Al', 'Desfazer');
+  String get savedMsg => t('تم حفظ الجلسة', 'Saved', 'Enregistré', 'Guardado', 'Salvato', 'Gespeichert', 'Kaydedildi', 'Salvo');
+  String get emptyFiles => t('لا توجد ملفات محفوظة بعد', 'No saved scans yet', 'Aucun scan enregistré', 'Sin escaneos guardados', 'Nessuna scansione salvata', 'Keine gespeicherten Scans', 'Henüz kayıt yok', 'Nenhum scan salvo');
+  String get testSample => t('عينة اختبار (+12.5)', 'Test Sample (+12.5)', 'Test (+12.5)', 'Prueba (+12.5)', 'Test (+12.5)', 'Test (+12.5)', 'Test (+12.5)', 'Teste (+12.5)');
 }
 
 class SavedScanSession {
@@ -156,7 +138,6 @@ class GridScanController extends ChangeNotifier {
   Timer? _autoTimer;
 
   GridScanController() {
-    language = AppStrings.resolveFromLocale(WidgetsBinding.instance.platformDispatcher.locale);
     resetMatrix();
   }
 
@@ -387,8 +368,9 @@ class HomeHubScreen extends StatelessWidget {
               ),
             ),
             child: SafeArea(
+              minimum: const EdgeInsets.only(bottom: 10),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
                 child: Column(
                   children: [
                     _TopStatusBar(ctrl: ctrl, strings: s, onOpenBt: () => _open(context, BtScreen(ctrl: ctrl, strings: s))),
@@ -409,7 +391,7 @@ class HomeHubScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
                       height: 54,
@@ -651,33 +633,36 @@ class _GoldenLanguageCarousel extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFF9C7A2C).withOpacity(0.55)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            onPressed: ctrl.prevLanguage,
-            icon: const Icon(Icons.keyboard_double_arrow_left, color: Colors.white, size: 32),
-          ),
-          _BrassCard(meta: prev, scale: 0.78, opacity: 0.48, onTap: ctrl.prevLanguage),
-          const SizedBox(width: 8),
-          Column(
-            children: [
-              _BrassCard(meta: curr, scale: 1.0, opacity: 1.0, onTap: () {}),
-              const SizedBox(height: 6),
-              Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.identity()..scale(1.0, -1.0),
-                child: Opacity(opacity: 0.22, child: _BrassCard(meta: curr, scale: 0.92, opacity: 1.0, onTap: () {})),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          _BrassCard(meta: next, scale: 0.78, opacity: 0.48, onTap: ctrl.nextLanguage),
-          IconButton(
-            onPressed: ctrl.nextLanguage,
-            icon: const Icon(Icons.keyboard_double_arrow_right, color: Colors.white, size: 32),
-          ),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              onPressed: ctrl.prevLanguage,
+              icon: const Icon(Icons.keyboard_double_arrow_left, color: Colors.white, size: 32),
+            ),
+            _BrassCard(meta: prev, scale: 0.78, opacity: 0.48, onTap: ctrl.prevLanguage),
+            const SizedBox(width: 8),
+            Column(
+              children: [
+                _BrassCard(meta: curr, scale: 1.0, opacity: 1.0, onTap: () {}),
+                const SizedBox(height: 6),
+                Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()..scale(1.0, -1.0),
+                  child: Opacity(opacity: 0.22, child: _BrassCard(meta: curr, scale: 0.92, opacity: 1.0, onTap: () {})),
+                ),
+              ],
+            ),
+            const SizedBox(width: 8),
+            _BrassCard(meta: next, scale: 0.78, opacity: 0.48, onTap: ctrl.nextLanguage),
+            IconButton(
+              onPressed: ctrl.nextLanguage,
+              icon: const Icon(Icons.keyboard_double_arrow_right, color: Colors.white, size: 32),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -773,10 +758,13 @@ class _ScanScreenState extends State<ScanScreen> {
             title: Text(viewTab == 0 ? s.liveScan : s.scan3d),
             actions: [
               IconButton(icon: const Icon(Icons.tune), onPressed: ctrl.calibrateBaseline),
-              IconButton(icon: const Icon(Icons.save), onPressed: () {
-                ctrl.saveCurrentSession();
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved')));
-              }),
+              IconButton(
+                icon: const Icon(Icons.save),
+                onPressed: () {
+                  ctrl.saveCurrentSession();
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.savedMsg)));
+                },
+              ),
               IconButton(icon: const Icon(Icons.delete_outline), onPressed: ctrl.resetMatrix),
             ],
           ),
@@ -882,7 +870,7 @@ class FilesScreen extends StatelessWidget {
           backgroundColor: const Color(0xFF0A1118),
           appBar: AppBar(backgroundColor: const Color(0xFF101B26), title: Text(strings.savedFiles)),
           body: ctrl.savedSessions.isEmpty
-              ? const Center(child: Text('No saved scans yet'))
+              ? Center(child: Text(strings.emptyFiles))
               : ListView.builder(
                   itemCount: ctrl.savedSessions.length,
                   itemBuilder: (context, i) {
@@ -890,6 +878,13 @@ class FilesScreen extends StatelessWidget {
                     return ListTile(
                       title: Text(item.title),
                       subtitle: Text(item.createdAt.toIso8601String()),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                        onPressed: () {
+                          ctrl.savedSessions.removeAt(i);
+                          ctrl.notifyListeners();
+                        },
+                      ),
                       onTap: () {
                         ctrl.loadSession(item);
                         Navigator.pop(context);
@@ -925,14 +920,16 @@ class BtScreen extends StatelessWidget {
                   value: ctrl.btConnected,
                   onChanged: (_) => ctrl.toggleBtConnection(),
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: () {
-                    ctrl.onIncomingReading(ctrl.latestRaw + 12.5);
-                    ctrl.recordOnePoint();
-                  },
-                  child: const Text('Test Sample (+12.5)'),
-                ),
+                if (!ctrl.btConnected) ...[
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: () {
+                      ctrl.onIncomingReading(ctrl.latestRaw + 12.5);
+                      ctrl.recordOnePoint();
+                    },
+                    child: Text(strings.testSample),
+                  ),
+                ],
               ],
             ),
           ),
