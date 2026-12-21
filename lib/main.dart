@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
-import 'package:path_provider/path_provider.dart';
 
 void main() {
   runApp(const PiScanner4DApp());
@@ -397,8 +396,7 @@ class ScannerController extends ChangeNotifier {
   }
 
   Future<File> _sessionsFile() async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/pi_scanner_4d_sessions.json');
+    return File('${Directory.systemTemp.path}/pi_scanner_4d_sessions.json');
   }
 
   Future<void> _loadSessions() async {
