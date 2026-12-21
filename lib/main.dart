@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() {
   runApp(const PiScanner4DApp());
@@ -19,16 +20,52 @@ class PiScanner4DApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'PI 4D Ground Scanner',
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0A0D12),
+        scaffoldBackgroundColor: const Color(0xFF0A131C),
       ),
-      home: const PiScannerHomePage(),
+      home: const HomeDashboardScreen(),
     );
   }
 }
 
 enum TransportMode { hybrid, bluetoothOnly, wifiOnly }
 enum LinkStatus { disconnected, connecting, connected, error }
-enum ScanDisplayMode { lineAndArea, heatmap }
+
+class ScanSession {
+  final String id;
+  final DateTime createdAt;
+  final int rows;
+  final int cols;
+  final List<double> grid;
+
+  ScanSession({
+    required this.id,
+    required this.createdAt,
+    required this.rows,
+    required this.cols,
+    required this.grid,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'createdAt': createdAt.toIso8601String(),
+        'rows': rows,
+        'cols': cols,
+        'grid': grid,
+      };
+
+  factory ScanSession.fromJson(Map<String, dynamic> json) {
+    return ScanSession(
+      id: json['id'] as String? ?? 'scan',
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.now(),
+      rows: json['rows'] as int? ?? 5,
+      cols: json['cols'] as int? ?? 5,
+      grid: ((json['grid'] as List?) ?? [])
+          .map((e) => (e as num).toDouble())
+          .toList(),
+    );
+  }
+}
 
 class HybridConnectionService extends ChangeNotifier {
   TransportMode mode = TransportMode.hybrid;
@@ -52,10 +89,10 @@ class HybridConnectionService extends ChangeNotifier {
 
   String get statusSummary {
     final bt = bluetoothStatus == LinkStatus.connected
-        ? 'BT:$bluetoothDeviceLabel'
-        : 'BT:--';
-    final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi:OK' : 'Wi-Fi:--';
-    return '$bt  |  $wf';
+        ? 'متصل: $bluetoothDeviceLabel'
+        : 'غير متصل';
+    final wf = wifiStatus == LinkStatus.connected ? 'Wi-Fi متصل' : 'Wi-Fi --';
+    return '$bt  •  $wf';
   }
 
   void setMode(TransportMode newMode) {
@@ -63,7 +100,7 @@ class HybridConnectionService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<BluetoothDevice>> getBondedBluetoothDevices() async {
+  Future<List<BluetoothDevice>> getBondedDevices() async {
     try {
       final state = await FlutterBluetoothSerial.instance.state;
       if (state != BluetoothState.STATE_ON) {
@@ -77,8 +114,8 @@ class HybridConnectionService extends ChangeNotifier {
 
   Future<bool> connectBluetooth(BluetoothDevice device) async {
     if (mode == TransportMode.wifiOnly) return false;
-
     await disconnectBluetooth();
+
     bluetoothDeviceLabel = device.name?.trim().isNotEmpty == true
         ? device.name!.trim()
         : device.address;
@@ -137,7 +174,6 @@ class HybridConnectionService extends ChangeNotifier {
 
   Future<void> connectWifi({String? host, int? port}) async {
     if (mode == TransportMode.bluetoothOnly) return;
-
     wifiHost = (host ?? wifiHost).trim();
     wifiPort = port ?? wifiPort;
 
@@ -213,12 +249,10 @@ class HybridConnectionService extends ChangeNotifier {
     final cmd = command.trim();
     if (cmd.isEmpty) return false;
 
-    final canUseBt = mode != TransportMode.wifiOnly &&
+    if (mode != TransportMode.wifiOnly &&
         bluetoothStatus == LinkStatus.connected &&
         _btConnection != null &&
-        _btConnection!.isConnected;
-
-    if (canUseBt) {
+        _btConnection!.isConnected) {
       try {
         _btConnection!.output.add(Uint8List.fromList(utf8.encode('$cmd\n')));
         await _btConnection!.output.allSent;
@@ -239,7 +273,6 @@ class HybridConnectionService extends ChangeNotifier {
         return false;
       }
     }
-
     return false;
   }
 
@@ -252,160 +285,239 @@ class HybridConnectionService extends ChangeNotifier {
   }
 }
 
-class PiScannerHomePage extends StatefulWidget {
-  const PiScannerHomePage({super.key});
+class ScannerController extends ChangeNotifier {
+  final HybridConnectionService service = HybridConnectionService();
 
-  @override
-  State<PiScannerHomePage> createState() => _PiScannerHomePageState();
-}
+  int gridRows = 5;
+  int gridCols = 5;
+  double baseline = 0;
+  double scaleSpan = 100;
+  bool smoothingEnabled = true;
+  bool isScanning = false;
 
-class _PiScannerHomePageState extends State<PiScannerHomePage> {
-  final HybridConnectionService _service = HybridConnectionService();
-  final List<double> _pendingBuffer = [];
-  final List<double> _rawSamples = [];
-  double _currentValue = 0.0;
+  final List<double> liveSeries = [];
+  final List<double> gridValues = List<double>.filled(25, 0);
+  final List<ScanSession> savedSessions = [];
 
-  StreamSubscription<double>? _sampleSub;
-  Timer? _uiTimer;
+  StreamSubscription<double>? _sub;
+  Timer? _simTimer;
+  final math.Random _rng = math.Random();
+  int _cursor = 0;
 
-  @override
-  void initState() {
-    super.initState();
+  ScannerController() {
+    _sub = service.samplesStream.listen(_onSample);
+    _loadSessions();
+  }
 
-    _sampleSub = _service.samplesStream.listen((value) {
-      _pendingBuffer.add(value);
-    });
+  int get totalCells => gridRows * gridCols;
 
-    _uiTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
-      if (_pendingBuffer.isEmpty || !mounted) return;
-      setState(() {
-        for (final v in _pendingBuffer) {
-          _currentValue = v;
-          _rawSamples.add(v);
-          if (_rawSamples.length > 288) {
-            _rawSamples.removeAt(0);
-          }
-        }
-        _pendingBuffer.clear();
+  void _onSample(double raw) {
+    final calibrated = raw - baseline;
+    final val = smoothingEnabled && liveSeries.isNotEmpty
+        ? (liveSeries.last * 0.45 + calibrated * 0.55)
+        : calibrated;
+
+    liveSeries.add(val);
+    if (liveSeries.length > 240) liveSeries.removeAt(0);
+
+    if (isScanning) {
+      if (gridValues.length != totalCells) {
+        gridValues
+          ..clear()
+          ..addAll(List<double>.filled(totalCells, 0));
+      }
+      gridValues[_cursor % totalCells] = calibrated;
+      _cursor++;
+      if (_cursor >= totalCells) {
+        stopScan(autoSave: true);
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> startScan({bool simulateIfDisconnected = true}) async {
+    _cursor = 0;
+    gridValues
+      ..clear()
+      ..addAll(List<double>.filled(totalCells, 0));
+    isScanning = true;
+    await service.sendCommand('START');
+    notifyListeners();
+
+    final hasLiveLink = service.bluetoothStatus == LinkStatus.connected ||
+        service.wifiStatus == LinkStatus.connected;
+
+    _simTimer?.cancel();
+    if (!hasLiveLink && simulateIfDisconnected) {
+      _simTimer = Timer.periodic(const Duration(milliseconds: 220), (_) {
+        if (!isScanning) return;
+        final r = _cursor ~/ gridCols;
+        final c = _cursor % gridCols;
+        final distCenter = math.sqrt(
+          math.pow(r - gridRows / 2, 2) + math.pow(c - gridCols / 2, 2),
+        );
+        final peak = math.max(0.0, 52.0 - distCenter * 18.0);
+        final noise = (_rng.nextDouble() - 0.5) * 10.0;
+        _onSample(peak + noise + baseline);
       });
-    });
+    }
   }
 
-  @override
-  void dispose() {
-    _sampleSub?.cancel();
-    _uiTimer?.cancel();
-    _service.dispose();
-    super.dispose();
+  Future<void> stopScan({bool autoSave = false}) async {
+    _simTimer?.cancel();
+    isScanning = false;
+    await service.sendCommand('STOP');
+    if (autoSave) {
+      await saveCurrentSession();
+    }
+    notifyListeners();
   }
 
-  void _clearSamples() {
-    setState(() {
-      _pendingBuffer.clear();
-      _rawSamples.clear();
-      _currentValue = 0.0;
-    });
+  void resetGrid() {
+    _cursor = 0;
+    gridValues
+      ..clear()
+      ..addAll(List<double>.filled(totalCells, 0));
+    liveSeries.clear();
+    notifyListeners();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('PI 4D Ground Scanner'),
-        actions: [
-          IconButton(
-            tooltip: 'مسح البيانات',
-            onPressed: _clearSamples,
-            icon: const Icon(Icons.delete_outline),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            HybridTransportBar(service: _service),
-            const SizedBox(height: 10),
-            Expanded(
-              child: ScannerVisualizer(
-                rawSamples: _rawSamples,
-                currentValue: _currentValue,
-                transportLabel: _service.statusSummary,
-              ),
-            ),
-          ],
-        ),
-      ),
+  void setGridSize(int size) {
+    final clamped = size.clamp(1, 10);
+    gridRows = clamped;
+    gridCols = clamped;
+    resetGrid();
+  }
+
+  void calibrateZero() {
+    if (liveSeries.isNotEmpty) {
+      baseline += liveSeries.last;
+    }
+    notifyListeners();
+  }
+
+  Future<File> _sessionsFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/pi_scanner_4d_sessions.json');
+  }
+
+  Future<void> _loadSessions() async {
+    try {
+      final file = await _sessionsFile();
+      if (!await file.exists()) return;
+      final list = jsonDecode(await file.readAsString()) as List;
+      savedSessions
+        ..clear()
+        ..addAll(
+          list.map((e) => ScanSession.fromJson(e as Map<String, dynamic>)),
+        );
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> saveCurrentSession() async {
+    final session = ScanSession(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      createdAt: DateTime.now(),
+      rows: gridRows,
+      cols: gridCols,
+      grid: List<double>.from(gridValues),
     );
+    savedSessions.insert(0, session);
+    try {
+      final file = await _sessionsFile();
+      await file.writeAsString(
+        jsonEncode(savedSessions.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {}
+    notifyListeners();
   }
-}
 
-class HybridTransportBar extends StatefulWidget {
-  final HybridConnectionService service;
-
-  const HybridTransportBar({super.key, required this.service});
-
-  @override
-  State<HybridTransportBar> createState() => _HybridTransportBarState();
-}
-
-class _HybridTransportBarState extends State<HybridTransportBar> {
-  late final TextEditingController _hostController;
-  late final TextEditingController _portController;
-
-  @override
-  void initState() {
-    super.initState();
-    _hostController = TextEditingController(text: widget.service.wifiHost);
-    _portController =
-        TextEditingController(text: widget.service.wifiPort.toString());
+  void loadSession(ScanSession session) {
+    gridRows = session.rows.clamp(1, 10);
+    gridCols = session.cols.clamp(1, 10);
+    gridValues
+      ..clear()
+      ..addAll(session.grid);
+    _cursor = session.grid.length;
+    notifyListeners();
   }
 
   @override
   void dispose() {
-    _hostController.dispose();
-    _portController.dispose();
+    _simTimer?.cancel();
+    _sub?.cancel();
+    service.dispose();
+    super.dispose();
+  }
+}
+
+Color scannerHeatColor(double value, double span) {
+  final t = ((value + span) / (2 * span)).clamp(0.0, 1.0);
+  if (t < 0.25) {
+    return Color.lerp(const Color(0xFF0A1F66), const Color(0xFF00B4D8), t * 4)!;
+  }
+  if (t < 0.5) {
+    return Color.lerp(
+        const Color(0xFF00B4D8), const Color(0xFF16DB65), (t - 0.25) * 4)!;
+  }
+  if (t < 0.78) {
+    return Color.lerp(
+        const Color(0xFF16DB65), const Color(0xFFFFBE0B), (t - 0.5) / 0.28)!;
+  }
+  return Color.lerp(
+      const Color(0xFFFFBE0B), const Color(0xFFD62828), (t - 0.78) / 0.22)!;
+}
+
+class HomeDashboardScreen extends StatefulWidget {
+  const HomeDashboardScreen({super.key});
+
+  @override
+  State<HomeDashboardScreen> createState() => _HomeDashboardScreenState();
+}
+
+class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
+  final ScannerController _ctrl = ScannerController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
     super.dispose();
   }
 
-  Future<void> _openBluetoothPicker() async {
-    final devices = await widget.service.getBondedBluetoothDevices();
+  Future<void> _openBluetoothSheet() async {
+    final devices = await _ctrl.service.getBondedDevices();
     if (!mounted) return;
-
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF14181F),
+      backgroundColor: const Color(0xFF122230),
       builder: (ctx) {
         if (devices.isEmpty) {
           return const Padding(
             padding: EdgeInsets.all(20),
             child: Text(
-              'لا توجد أجهزة بلوتوث مقترنة. قم بإقران HC-05 من إعدادات الهاتف أولاً.',
-              style: TextStyle(color: Colors.white70),
+              'لا توجد أجهزة مقترنة. قم بإقران HC-05 أو GER 3D من إعدادات البلوتوث أولاً.',
             ),
           );
         }
         return ListView.separated(
           shrinkWrap: true,
           itemCount: devices.length,
-          separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
-          itemBuilder: (_, index) {
-            final d = devices[index];
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (_, i) {
+            final d = devices[i];
             return ListTile(
-              leading: const Icon(Icons.bluetooth),
+              leading: const Icon(Icons.bluetooth, color: Colors.cyanAccent),
               title: Text(d.name ?? 'جهاز بلوتوث'),
               subtitle: Text(d.address),
               onTap: () async {
-                Navigator.of(ctx).pop();
-                final ok = await widget.service.connectBluetooth(d);
+                Navigator.pop(ctx);
+                final ok = await _ctrl.service.connectBluetooth(d);
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(
-                      ok
-                          ? 'تم الاتصال بـ ${d.name ?? d.address}'
-                          : 'تعذر الاتصال بـ ${d.name ?? d.address}',
-                    ),
+                    content:
+                        Text(ok ? 'تم الاتصال بـ ${d.name}' : 'تعذر الاتصال'),
                   ),
                 );
               },
@@ -419,126 +531,379 @@ class _HybridTransportBarState extends State<HybridTransportBar> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.service,
+      animation: Listenable.merge([_ctrl, _ctrl.service]),
       builder: (context, _) {
-        final s = widget.service;
-        final isWifiConnected = s.wifiStatus == LinkStatus.connected;
-        final isBtConnected = s.bluetoothStatus == LinkStatus.connected;
+        final connected = _ctrl.service.bluetoothStatus == LinkStatus.connected ||
+            _ctrl.service.wifiStatus == LinkStatus.connected;
 
-        return Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: const Color(0xFF14181F),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white12),
+        final tiles = [
+          _MenuTileData(
+            title: 'المسح ثلاثي الأبعاد',
+            icon: Icons.view_in_ar,
+            accent: const Color(0xFF00D4FF),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => Scan3DScreen(ctrl: _ctrl)),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          _MenuTileData(
+            title: 'المسح المباشر',
+            icon: Icons.show_chart,
+            accent: const Color(0xFF16DB65),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => LiveScanScreen(ctrl: _ctrl)),
+            ),
+          ),
+          _MenuTileData(
+            title: 'الملفات المحفوظة',
+            icon: Icons.folder_copy,
+            accent: const Color(0xFFFFBE0B),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SavedSessionsScreen(ctrl: _ctrl)),
+            ),
+          ),
+          _MenuTileData(
+            title: 'التحليل والفلترة',
+            icon: Icons.tune,
+            accent: const Color(0xFF4CC9F0),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FilterAnalysisScreen(ctrl: _ctrl),
+              ),
+            ),
+          ),
+          _MenuTileData(
+            title: 'الإعدادات',
+            icon: Icons.settings,
+            accent: const Color(0xFF90E0EF),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SettingsScreen(ctrl: _ctrl)),
+            ),
+          ),
+          _MenuTileData(
+            title: 'البلوتوث',
+            icon: Icons.bluetooth_searching,
+            accent: const Color(0xFF3A86FF),
+            onTap: _openBluetoothSheet,
+          ),
+        ];
+
+        return Scaffold(
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF142737),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF159A74),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text(
+                            'PI 4D PRO',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: connected
+                              ? () {
+                                  _ctrl.service.disconnectBluetooth();
+                                  _ctrl.service.disconnectWifi();
+                                }
+                              : _openBluetoothSheet,
+                          icon: const Icon(Icons.bluetooth),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            onTap: _openBluetoothSheet,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: connected
+                                    ? const Color(0xFF14452F)
+                                    : const Color(0xFF5A1D24),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: connected
+                                      ? Colors.greenAccent.withOpacity(0.5)
+                                      : Colors.redAccent.withOpacity(0.6),
+                                ),
+                              ),
+                              child: Text(
+                                _ctrl.service.statusSummary,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: GridView.builder(
+                      itemCount: tiles.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 0.92,
+                      ),
+                      itemBuilder: (_, i) {
+                        final t = tiles[i];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: t.onTap,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  t.accent.withOpacity(0.24),
+                                  const Color(0xFF11202D),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: t.accent.withOpacity(0.45),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: t.accent,
+                                      width: 2.5,
+                                    ),
+                                    color: Colors.black.withOpacity(0.25),
+                                  ),
+                                  child: Icon(t.icon, size: 42, color: t.accent),
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  t.title,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MenuTileData {
+  final String title;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  _MenuTileData({
+    required this.title,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
+}
+
+class Scan3DScreen extends StatefulWidget {
+  final ScannerController ctrl;
+  const Scan3DScreen({super.key, required this.ctrl});
+
+  @override
+  State<Scan3DScreen> createState() => _Scan3DScreenState();
+}
+
+class _Scan3DScreenState extends State<Scan3DScreen> {
+  double _rotX = 1.05;
+  double _rotZ = 0.65;
+  double _zoom = 1.0;
+  bool _showGridValues = true;
+  bool _showQuadFrame = true;
+
+  void _resetView() {
+    setState(() {
+      _rotX = 1.05;
+      _rotZ = 0.65;
+      _zoom = 1.0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.ctrl;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, _) {
+        final filledCount = c.gridValues.where((v) => v != 0).length;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text('المسح 3D (${c.gridRows}×${c.gridCols})'),
+            actions: [
+              IconButton(
+                tooltip: 'الفلتر',
+                icon: const Icon(Icons.tune),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => FilterAnalysisScreen(ctrl: c),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'إعادة تعيين',
+                icon: const Icon(Icons.refresh),
+                onPressed: _resetView,
+              ),
+              IconButton(
+                tooltip: 'شبكة القيم',
+                icon: Icon(
+                  Icons.grid_on,
+                  color: _showGridValues ? Colors.cyanAccent : null,
+                ),
+                onPressed: () =>
+                    setState(() => _showGridValues = !_showGridValues),
+              ),
+              IconButton(
+                tooltip: 'العرض الرباعي 3D',
+                icon: Icon(
+                  Icons.view_in_ar,
+                  color: _showQuadFrame ? Colors.cyanAccent : null,
+                ),
+                onPressed: () =>
+                    setState(() => _showQuadFrame = !_showQuadFrame),
+              ),
+            ],
+          ),
+          body: Column(
             children: [
-              SegmentedButton<TransportMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: TransportMode.hybrid,
-                    label: Text('Hybrid', softWrap: false, maxLines: 1),
-                  ),
-                  ButtonSegment(
-                    value: TransportMode.bluetoothOnly,
-                    label: Text('BT', softWrap: false, maxLines: 1),
-                  ),
-                  ButtonSegment(
-                    value: TransportMode.wifiOnly,
-                    label: Text('Wi-Fi', softWrap: false, maxLines: 1),
-                  ),
-                ],
-                selected: {s.mode},
-                onSelectionChanged: (v) => s.setMode(v.first),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('نقاط المسح: $filledCount / ${c.totalCells}'),
+                    const Text('اسحب للدوران 360° • قرّب للتكبير'),
+                  ],
+                ),
               ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.statusSummary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: isBtConnected
-                        ? () => s.disconnectBluetooth()
-                        : _openBluetoothPicker,
-                    icon: Icon(
-                      isBtConnected
-                          ? Icons.bluetooth_connected
-                          : Icons.bluetooth_searching,
-                      size: 18,
-                    ),
-                    label: Text(isBtConnected ? 'قطع BT' : 'ربط HC-05'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: _hostController,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        labelText: 'Wi-Fi IP',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: _portController,
-                      keyboardType: TextInputType.number,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        labelText: 'Port',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  FilledButton(
-                    onPressed: () {
-                      if (isWifiConnected) {
-                        s.disconnectWifi();
-                      } else {
-                        final port = int.tryParse(_portController.text) ?? 8080;
-                        s.connectWifi(host: _hostController.text, port: port);
+              Expanded(
+                child: GestureDetector(
+                  onScaleStart: (_) {},
+                  onScaleUpdate: (details) {
+                    setState(() {
+                      _rotZ += details.focalPointDelta.dx * 0.012;
+                      _rotX = (_rotX - details.focalPointDelta.dy * 0.012)
+                          .clamp(0.25, 1.45);
+                      if (details.scale != 1.0) {
+                        _zoom = (_zoom * details.scale).clamp(0.65, 2.2);
                       }
-                    },
-                    child: Text(isWifiConnected ? 'قطع' : 'ربط'),
+                    });
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF070C12),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: CustomPaint(
+                      painter: _Surface3DPainter(
+                        values: c.gridValues,
+                        rows: c.gridRows,
+                        cols: c.gridCols,
+                        scaleSpan: c.scaleSpan,
+                        rotX: _rotX,
+                        rotZ: _rotZ,
+                        zoom: _zoom,
+                        showValues: _showGridValues,
+                        showQuadFrame: _showQuadFrame,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => s.sendCommand('START'),
-                      child: const Text('START'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF159A74),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: c.isScanning ? null : () => c.startScan(),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('بدء المسح'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => s.sendCommand('STOP'),
-                      child: const Text('STOP'),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFD62828),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: c.isScanning
+                            ? () => c.stopScan(autoSave: true)
+                            : null,
+                        icon: const Icon(Icons.stop),
+                        label: const Text('إيقاف وحفظ'),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -548,276 +913,497 @@ class _HybridTransportBarState extends State<HybridTransportBar> {
   }
 }
 
-class ScannerVisualizer extends StatefulWidget {
-  final List<double> rawSamples;
-  final double currentValue;
-  final String transportLabel;
-
-  const ScannerVisualizer({
-    super.key,
-    required this.rawSamples,
-    required this.currentValue,
-    this.transportLabel = 'BT / Wi-Fi',
-  });
-
-  @override
-  State<ScannerVisualizer> createState() => _ScannerVisualizerState();
-}
-
-class _ScannerVisualizerState extends State<ScannerVisualizer> {
-  ScanDisplayMode _mode = ScanDisplayMode.lineAndArea;
-  double _baseline = 0.0;
-  bool _calibrated = false;
-  double _scaleSpan = 100.0;
-
-  void _calibrateZero() {
-    if (widget.rawSamples.isEmpty) {
-      setState(() {
-        _baseline = widget.currentValue;
-        _calibrated = true;
-      });
-      return;
-    }
-    final tail = widget.rawSamples.sublist(
-      math.max(0, widget.rawSamples.length - 12),
-    );
-    final avg = tail.reduce((a, b) => a + b) / tail.length;
-    setState(() {
-      _baseline = avg;
-      _calibrated = true;
-    });
-  }
-
-  List<double> _smoothedSamples(List<double> input, {int window = 6}) {
-    if (input.isEmpty) return [];
-    final out = <double>[];
-    for (int i = 0; i < input.length; i++) {
-      final start = math.max(0, i - window + 1);
-      final slice = input.sublist(start, i + 1);
-      final mean = slice.reduce((a, b) => a + b) / slice.length;
-      out.add(mean - _baseline);
-    }
-    return out;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final smoothed = _smoothedSamples(widget.rawSamples, window: 6);
-    final delta = widget.currentValue - _baseline;
-    final minVal = smoothed.isEmpty ? 0.0 : smoothed.reduce(math.min);
-    final maxVal = smoothed.isEmpty ? 0.0 : smoothed.reduce(math.max);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF14181F),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white12),
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'الحالية: ${widget.currentValue.toStringAsFixed(2)}  |  Delta: ${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                'Min: ${minVal.toStringAsFixed(1)}  Max: ${maxVal.toStringAsFixed(1)}  •  ${widget.transportLabel}',
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: SegmentedButton<ScanDisplayMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: ScanDisplayMode.lineAndArea,
-                    label: Text('منحنى ناعم', softWrap: false, maxLines: 1),
-                  ),
-                  ButtonSegment(
-                    value: ScanDisplayMode.heatmap,
-                    label: Text('خريطة حرارية', softWrap: false, maxLines: 1),
-                  ),
-                ],
-                selected: {_mode},
-                onSelectionChanged: (s) => setState(() => _mode = s.first),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              onPressed: _calibrateZero,
-              child: Text(_calibrated ? 'إعادة معايرة' : 'معايرة 0'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF0D1015),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: CustomPaint(
-                painter: _ScanPainter(
-                  samples: smoothed,
-                  mode: _mode,
-                  scaleSpan: _scaleSpan,
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ),
-        Row(
-          children: [
-            const Text('مدى المقياس:', style: TextStyle(color: Colors.white70)),
-            Expanded(
-              child: Slider(
-                min: 20,
-                max: 300,
-                value: _scaleSpan,
-                onChanged: (v) => setState(() => _scaleSpan = v),
-              ),
-            ),
-            Text(
-              '±${_scaleSpan.toInt()}',
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ScanPainter extends CustomPainter {
-  final List<double> samples;
-  final ScanDisplayMode mode;
+class _Surface3DPainter extends CustomPainter {
+  final List<double> values;
+  final int rows;
+  final int cols;
   final double scaleSpan;
+  final double rotX;
+  final double rotZ;
+  final double zoom;
+  final bool showValues;
+  final bool showQuadFrame;
 
-  _ScanPainter({
-    required this.samples,
-    required this.mode,
+  _Surface3DPainter({
+    required this.values,
+    required this.rows,
+    required this.cols,
     required this.scaleSpan,
+    required this.rotX,
+    required this.rotZ,
+    required this.zoom,
+    required this.showValues,
+    required this.showQuadFrame,
   });
 
-  Color _colorForDelta(double value) {
-    final norm = (value / scaleSpan).clamp(-1.0, 1.0);
-    if (norm < 0) {
-      return Color.lerp(Colors.cyan, Colors.blueAccent, -norm) ?? Colors.blue;
-    }
-    if (norm < 0.5) {
-      return Color.lerp(Colors.teal, Colors.amber, norm * 2) ?? Colors.amber;
-    }
-    return Color.lerp(Colors.amber, Colors.redAccent, (norm - 0.5) * 2) ??
-        Colors.red;
+  Offset _project(double x, double y, double z, Size size) {
+    final cosZ = math.cos(rotZ);
+    final sinZ = math.sin(rotZ);
+    final xr = x * cosZ - y * sinZ;
+    final yr = x * sinZ + y * cosZ;
+
+    final cosX = math.cos(rotX);
+    final sinX = math.sin(rotX);
+    final y2 = yr * cosX - z * sinX;
+    final z2 = yr * sinX + z * cosX;
+
+    final perspective = 520.0 / (520.0 - z2 * 0.55);
+    final baseUnit = rows == 1 && cols == 1 ? 0.55 : 0.145;
+    final scale = (size.shortestSide * baseUnit) * zoom * perspective;
+    return Offset(
+      size.width * 0.5 + xr * scale,
+      size.height * 0.54 + y2 * scale,
+    );
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (samples.isEmpty) return;
+    final cx = (cols - 1) / 2.0;
+    final cy = (rows - 1) / 2.0;
 
-    if (mode == ScanDisplayMode.heatmap) {
-      _paintHeatmap(canvas, size);
-    } else {
-      _paintSmoothLine(canvas, size);
-    }
-  }
+    final gridPts = List.generate(rows, (r) {
+      return List.generate(cols, (c) {
+        final idx = r * cols + c;
+        final v = idx < values.length ? values[idx] : 0.0;
+        final h = (v / scaleSpan).clamp(-1.5, 1.5) * 1.45;
+        return _project(c - cx, r - cy, h, size);
+      });
+    });
 
-  void _paintSmoothLine(Canvas canvas, Size size) {
-    final zeroY = size.height * 0.5;
-    final gridPaint = Paint()
-      ..color = Colors.white.withOpacity(0.12)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(0, zeroY), Offset(size.width, zeroY), gridPaint);
+    if (rows == 1 && cols == 1) {
+      final v = values.isNotEmpty ? values[0] : 0.0;
+      final h = (v / scaleSpan).clamp(-1.5, 1.5) * 1.45;
+      final p00 = _project(-0.5, -0.5, h, size);
+      final p10 = _project(0.5, -0.5, h, size);
+      final p11 = _project(0.5, 0.5, h, size);
+      final p01 = _project(-0.5, 0.5, h, size);
 
-    final count = samples.length;
-    final stepX = count > 1 ? size.width / (count - 1) : size.width;
+      final path = Path()
+        ..moveTo(p00.dx, p00.dy)
+        ..lineTo(p10.dx, p10.dy)
+        ..lineTo(p11.dx, p11.dy)
+        ..lineTo(p01.dx, p01.dy)
+        ..close();
 
-    double mapY(double v) {
-      final norm = (v / scaleSpan).clamp(-1.0, 1.0);
-      return zeroY - norm * (size.height * 0.42);
-    }
-
-    final points = <Offset>[];
-    for (int i = 0; i < count; i++) {
-      points.add(Offset(i * stepX, mapY(samples[i])));
-    }
-
-    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
-    for (int i = 0; i < points.length - 1; i++) {
-      final p0 = points[i];
-      final p1 = points[i + 1];
-      final mid = Offset((p0.dx + p1.dx) / 2, (p0.dy + p1.dy) / 2);
-      linePath.quadraticBezierTo(p0.dx, p0.dy, mid.dx, mid.dy);
-    }
-    linePath.lineTo(points.last.dx, points.last.dy);
-
-    final areaPath = Path.from(linePath)
-      ..lineTo(points.last.dx, zeroY)
-      ..lineTo(points.first.dx, zeroY)
-      ..close();
-
-    final areaPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.redAccent.withOpacity(0.28),
-          Colors.amber.withOpacity(0.08),
-          Colors.cyan.withOpacity(0.25),
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    canvas.drawPath(areaPath, areaPaint);
-
-    final strokePaint = Paint()
-      ..color = _colorForDelta(samples.last)
-      ..strokeWidth = 2.6
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawPath(linePath, strokePaint);
-  }
-
-  void _paintHeatmap(Canvas canvas, Size size) {
-    const cols = 24;
-    const rows = 12;
-    final cellW = size.width / cols;
-    final cellH = size.height / rows;
-
-    final needed = cols * rows;
-    final start = math.max(0, samples.length - needed);
-    final window = samples.sublist(start);
-
-    final paint = Paint();
-    for (int i = 0; i < window.length; i++) {
-      final row = i ~/ cols;
-      final col = i % cols;
-      paint.color = _colorForDelta(window[i]).withOpacity(0.9);
-      canvas.drawRect(
-        Rect.fromLTWH(col * cellW, row * cellH, cellW - 1, cellH - 1),
-        paint,
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = scannerHeatColor(v, scaleSpan).withOpacity(0.86)
+          ..style = PaintingStyle.fill,
       );
+      if (showQuadFrame) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = Colors.white.withOpacity(0.45)
+            ..strokeWidth = 1.5
+            ..style = PaintingStyle.stroke,
+        );
+      }
+    } else {
+      for (int r = 0; r < rows - 1; r++) {
+        for (int c = 0; c < cols - 1; c++) {
+          final p00 = gridPts[r][c];
+          final p10 = gridPts[r][c + 1];
+          final p11 = gridPts[r + 1][c + 1];
+          final p01 = gridPts[r + 1][c];
+
+          final v00 = values[r * cols + c];
+          final v10 = values[r * cols + c + 1];
+          final v11 = values[(r + 1) * cols + c + 1];
+          final v01 = values[(r + 1) * cols + c];
+          final avg = (v00 + v10 + v11 + v01) / 4.0;
+
+          final path = Path()
+            ..moveTo(p00.dx, p00.dy)
+            ..lineTo(p10.dx, p10.dy)
+            ..lineTo(p11.dx, p11.dy)
+            ..lineTo(p01.dx, p01.dy)
+            ..close();
+
+          canvas.drawPath(
+            path,
+            Paint()
+              ..color = scannerHeatColor(avg, scaleSpan).withOpacity(0.86)
+              ..style = PaintingStyle.fill,
+          );
+
+          if (showQuadFrame) {
+            canvas.drawPath(
+              path,
+              Paint()
+                ..color = Colors.white.withOpacity(0.32)
+                ..strokeWidth = 1.0
+                ..style = PaintingStyle.stroke,
+            );
+          }
+        }
+      }
+    }
+
+    if (showValues) {
+      for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+          final idx = r * cols + c;
+          final v = idx < values.length ? values[idx] : 0.0;
+          final pt = gridPts[r][c];
+          final tp = TextPainter(
+            text: TextSpan(
+              text: v.toStringAsFixed(0),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(
+            canvas,
+            Offset(pt.dx - tp.width / 2, pt.dy - tp.height / 2),
+          );
+        }
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _ScanPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _Surface3DPainter old) => true;
+}
+
+class LiveScanScreen extends StatelessWidget {
+  final ScannerController ctrl;
+  const LiveScanScreen({super.key, required this.ctrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ctrl,
+      builder: (context, _) {
+        final current = ctrl.liveSeries.isEmpty ? 0.0 : ctrl.liveSeries.last;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('المسح المباشر'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: ctrl.resetGrid,
+              ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                Text(
+                  'القراءة الحالية: ${current.toStringAsFixed(2)}  •  Baseline: ${ctrl.baseline.toStringAsFixed(1)}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0C1722),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: CustomPaint(
+                      painter: _WavePainter(ctrl.liveSeries, ctrl.scaleSpan),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: ctrl.isScanning ? null : () => ctrl.startScan(),
+                        child: const Text('بدء'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: ctrl.calibrateZero,
+                        child: const Text('معايرة 0'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.redAccent,
+                        ),
+                        onPressed: ctrl.isScanning ? () => ctrl.stopScan() : null,
+                        child: const Text('إيقاف'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WavePainter extends CustomPainter {
+  final List<double> series;
+  final double span;
+
+  _WavePainter(this.series, this.span);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height * 0.5;
+    canvas.drawLine(
+      Offset(0, midY),
+      Offset(size.width, midY),
+      Paint()..color = Colors.white24,
+    );
+    if (series.length < 2) return;
+
+    final path = Path();
+    for (int i = 0; i < series.length; i++) {
+      final x = i * (size.width / (series.length - 1));
+      final norm = (series[i] / span).clamp(-1.0, 1.0);
+      final y = midY - norm * (size.height * 0.42);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.cyanAccent
+        ..strokeWidth = 2.6
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WavePainter old) => true;
+}
+
+class FilterAnalysisScreen extends StatelessWidget {
+  final ScannerController ctrl;
+  const FilterAnalysisScreen({super.key, required this.ctrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ctrl,
+      builder: (context, _) {
+        final size = ctrl.gridRows;
+        return Scaffold(
+          appBar: AppBar(title: const Text('التحليل والفلترة')),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  title: const Text('تنعيم الإشارة (Smoothing)'),
+                  value: ctrl.smoothingEnabled,
+                  onChanged: (v) {
+                    ctrl.smoothingEnabled = v;
+                    ctrl.notifyListeners();
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text('مدى المقياس: ±${ctrl.scaleSpan.toInt()}'),
+                Slider(
+                  min: 20,
+                  max: 300,
+                  value: ctrl.scaleSpan,
+                  onChanged: (v) {
+                    ctrl.scaleSpan = v;
+                    ctrl.notifyListeners();
+                  },
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'أبعاد شبكة المسح: $size×$size (${size * size} مربع)',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'تصغير',
+                          onPressed: size > 1
+                              ? () => ctrl.setGridSize(size - 1)
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                        IconButton(
+                          tooltip: 'تكبير',
+                          onPressed: size < 10
+                              ? () => ctrl.setGridSize(size + 1)
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Slider(
+                  min: 1,
+                  max: 10,
+                  divisions: 9,
+                  label: '$size×$size',
+                  value: size.toDouble(),
+                  onChanged: (v) => ctrl.setGridSize(v.round()),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: ctrl.calibrateZero,
+                  child: const Text('معايرة نقطة الصفر'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class SavedSessionsScreen extends StatelessWidget {
+  final ScannerController ctrl;
+  const SavedSessionsScreen({super.key, required this.ctrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('الملفات المحفوظة')),
+      body: ctrl.savedSessions.isEmpty
+          ? const Center(child: Text('لا توجد جلسات محفوظة بعد.'))
+          : ListView.builder(
+              itemCount: ctrl.savedSessions.length,
+              itemBuilder: (_, i) {
+                final s = ctrl.savedSessions[i];
+                return ListTile(
+                  leading: const Icon(Icons.grid_view, color: Colors.amber),
+                  title: Text('جلسة ${s.rows}×${s.cols}'),
+                  subtitle: Text(s.createdAt.toLocal().toString()),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    ctrl.loadSession(s);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => Scan3DScreen(ctrl: ctrl),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+    );
+  }
+}
+
+class SettingsScreen extends StatefulWidget {
+  final ScannerController ctrl;
+  const SettingsScreen({super.key, required this.ctrl});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final TextEditingController _ipCtrl;
+  late final TextEditingController _portCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ipCtrl = TextEditingController(text: widget.ctrl.service.wifiHost);
+    _portCtrl =
+        TextEditingController(text: widget.ctrl.service.wifiPort.toString());
+  }
+
+  @override
+  void dispose() {
+    _ipCtrl.dispose();
+    _portCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final svc = widget.ctrl.service;
+    return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('وضع الاتصال'),
+            const SizedBox(height: 8),
+            SegmentedButton<TransportMode>(
+              segments: const [
+                ButtonSegment(
+                  value: TransportMode.hybrid,
+                  label: Text('Hybrid'),
+                ),
+                ButtonSegment(
+                  value: TransportMode.bluetoothOnly,
+                  label: Text('BT'),
+                ),
+                ButtonSegment(
+                  value: TransportMode.wifiOnly,
+                  label: Text('Wi-Fi'),
+                ),
+              ],
+              selected: {svc.mode},
+              onSelectionChanged: (v) => setState(() => svc.setMode(v.first)),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _ipCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Wi-Fi IP',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _portCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Port',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () {
+                final port = int.tryParse(_portCtrl.text) ?? 8080;
+                svc.connectWifi(host: _ipCtrl.text, port: port);
+              },
+              child: const Text('اتصال Wi-Fi TCP'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
