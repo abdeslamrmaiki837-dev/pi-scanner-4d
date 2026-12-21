@@ -23,8 +23,13 @@ class PiScanner4DApp extends StatelessWidget {
 enum ScanPulseMode { onePulse, autoPulse }
 
 class GridScanController extends ChangeNotifier {
-  int rows = 20; // Step Count
-  int cols = 5; // Column Count
+  static const int minRows = 1;
+  static const int maxRows = 20;
+  static const int minCols = 1;
+  static const int maxCols = 10;
+
+  int rows = 20; // عمودي (1..20)
+  int cols = 5;  // أفقي (1..10)
   double spacingMeters = 0.30;
   bool zigzag = true;
   bool showCellValues = true;
@@ -54,8 +59,11 @@ class GridScanController extends ChangeNotifier {
   }
 
   void updateDimensions({required int newRows, required int newCols}) {
-    rows = newRows.clamp(1, 100);
-    cols = newCols.clamp(1, 50);
+    final clampedRows = newRows.clamp(minRows, maxRows);
+    final clampedCols = newCols.clamp(minCols, maxCols);
+    if (clampedRows == rows && clampedCols == cols) return;
+    rows = clampedRows;
+    cols = clampedCols;
     resetMatrix();
   }
 
@@ -327,8 +335,9 @@ class _GridScanScreenState extends State<GridScanScreen> {
         children: [
           Text('القراءة: ${diff.toStringAsFixed(2)}', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
           Text('الأساس: ${ctrl.baseline.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white70)),
-          Text('المساحة: ${(ctrl.rows * ctrl.spacingMeters).toStringAsFixed(1)}م × ${(ctrl.cols * ctrl.spacingMeters).toStringAsFixed(1)}م', style: const TextStyle(color: Colors.white70)),
-          Text('التقدم: $total نقطة', style: const TextStyle(color: Colors.white70)),
+          Text('الأبعاد: ${ctrl.cols} أفقي × ${ctrl.rows} عمودي', style: const TextStyle(color: Colors.white70)),
+          Text('المساحة: ${(ctrl.cols * ctrl.spacingMeters).toStringAsFixed(1)}م × ${(ctrl.rows * ctrl.spacingMeters).toStringAsFixed(1)}م', style: const TextStyle(color: Colors.white70)),
+          Text('الإجمالي: $total خانة', style: const TextStyle(color: Colors.white70)),
         ],
       ),
     );
@@ -336,18 +345,26 @@ class _GridScanScreenState extends State<GridScanScreen> {
 
   Widget _buildControlsBar() {
     return ExpansionTile(
-      title: const Text('إعدادات الشبكة والنبضات'),
+      initiallyExpanded: true,
+      title: const Text('تخصيص الشبكة (أفقي 1-10 / عمودي 1-20)'),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(child: _stepper('الصفوف', ctrl.rows, () => ctrl.updateDimensions(newRows: ctrl.rows - 1, newCols: ctrl.cols), () => ctrl.updateDimensions(newRows: ctrl.rows + 1, newCols: ctrl.cols))),
-                  const SizedBox(width: 12),
-                  Expanded(child: _stepper('الأعمدة', ctrl.cols, () => ctrl.updateDimensions(newRows: ctrl.rows, newCols: ctrl.cols - 1), () => ctrl.updateDimensions(newRows: ctrl.rows, newCols: ctrl.cols + 1))),
-                ],
+              _dimensionControl(
+                label: 'أفقي (أعمدة)',
+                value: ctrl.cols,
+                min: GridScanController.minCols,
+                max: GridScanController.maxCols,
+                onChanged: (v) => ctrl.updateDimensions(newRows: ctrl.rows, newCols: v),
+              ),
+              _dimensionControl(
+                label: 'عمودي (صفوف)',
+                value: ctrl.rows,
+                min: GridScanController.minRows,
+                max: GridScanController.maxRows,
+                onChanged: (v) => ctrl.updateDimensions(newRows: v, newCols: ctrl.cols),
               ),
               Row(
                 children: [
@@ -382,13 +399,38 @@ class _GridScanScreenState extends State<GridScanScreen> {
     );
   }
 
-  Widget _stepper(String label, int val, VoidCallback onMinus, VoidCallback onPlus) {
+  Widget _dimensionControl({
+    required String label,
+    required int value,
+    required int min,
+    required int max,
+    required ValueChanged<int> onChanged,
+  }) {
     return Row(
       children: [
-        Text('$label: '),
-        IconButton(onPressed: onMinus, icon: const Icon(Icons.remove_circle_outline)),
-        Text('$val', style: const TextStyle(fontWeight: FontWeight.bold)),
-        IconButton(onPressed: onPlus, icon: const Icon(Icons.add_circle_outline)),
+        SizedBox(width: 112, child: Text('$label ($min-$max)')),
+        IconButton(
+          onPressed: value > min ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 28,
+          child: Text('$value', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        IconButton(
+          onPressed: value < max ? () => onChanged(value + 1) : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.toDouble(),
+            min: min.toDouble(),
+            max: max.toDouble(),
+            divisions: max - min,
+            label: '$value',
+            onChanged: (v) => onChanged(v.round()),
+          ),
+        ),
       ],
     );
   }
