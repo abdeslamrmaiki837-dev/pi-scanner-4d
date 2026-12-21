@@ -6,21 +6,201 @@ void main() {
   runApp(const PiScanner4DApp());
 }
 
-class PiScanner4DApp extends StatelessWidget {
-  const PiScanner4DApp({super.key});
+enum ScanPulseMode { onePulse, autoPulse }
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'pi-scanner-4d',
-      theme: ThemeData.dark(),
-      home: const GridScanScreen(),
-    );
-  }
+enum AppLanguage {
+  system,
+  ar,
+  en,
+  fr,
+  es,
+  de,
+  tr,
 }
 
-enum ScanPulseMode { onePulse, autoPulse }
+class AppStrings {
+  final AppLanguage lang;
+  const AppStrings(this.lang);
+
+  bool get isRtl => lang == AppLanguage.ar;
+
+  static AppLanguage resolveFromLocale(Locale locale) {
+    switch (locale.languageCode.toLowerCase()) {
+      case 'ar':
+        return AppLanguage.ar;
+      case 'fr':
+        return AppLanguage.fr;
+      case 'es':
+        return AppLanguage.es;
+      case 'de':
+        return AppLanguage.de;
+      case 'tr':
+        return AppLanguage.tr;
+      default:
+        return AppLanguage.en;
+    }
+  }
+
+  String get appTitle => const {
+        AppLanguage.ar: 'pi-scanner-4d',
+        AppLanguage.en: 'pi-scanner-4d',
+        AppLanguage.fr: 'pi-scanner-4d',
+        AppLanguage.es: 'pi-scanner-4d',
+        AppLanguage.de: 'pi-scanner-4d',
+        AppLanguage.tr: 'pi-scanner-4d',
+        AppLanguage.system: 'pi-scanner-4d',
+      }[lang]!;
+
+  String get settings => const {
+        AppLanguage.ar: 'الإعدادات',
+        AppLanguage.en: 'Settings',
+        AppLanguage.fr: 'Paramètres',
+        AppLanguage.es: 'Ajustes',
+        AppLanguage.de: 'Einstellungen',
+        AppLanguage.tr: 'Ayarlar',
+        AppLanguage.system: 'Settings',
+      }[lang]!;
+
+  String get gridScan => const {
+        AppLanguage.ar: 'المسح الشبكي',
+        AppLanguage.en: 'Grid Scan',
+        AppLanguage.fr: 'Scan Grille',
+        AppLanguage.es: 'Escaneo Cuadrícula',
+        AppLanguage.de: 'Raster-Scan',
+        AppLanguage.tr: 'Izgara Tarama',
+        AppLanguage.system: 'Grid Scan',
+      }[lang]!;
+
+  String get heatmap => const {
+        AppLanguage.ar: 'خريطة الشبكة',
+        AppLanguage.en: 'Heatmap',
+        AppLanguage.fr: 'Carte Thermique',
+        AppLanguage.es: 'Mapa Térmico',
+        AppLanguage.de: 'Heatmap',
+        AppLanguage.tr: 'Isı Haritası',
+        AppLanguage.system: 'Heatmap',
+      }[lang]!;
+
+  String get surface3d => const {
+        AppLanguage.ar: 'سطح 3D ناعم',
+        AppLanguage.en: 'Smooth 3D',
+        AppLanguage.fr: '3D Lissé',
+        AppLanguage.es: '3D Suave',
+        AppLanguage.de: 'Glattes 3D',
+        AppLanguage.tr: 'Yumuşak 3D',
+        AppLanguage.system: 'Smooth 3D',
+      }[lang]!;
+
+  String get horizontalCols => const {
+        AppLanguage.ar: 'أفقي (1-10)',
+        AppLanguage.en: 'Horizontal (1-10)',
+        AppLanguage.fr: 'Horizontal (1-10)',
+        AppLanguage.es: 'Horizontal (1-10)',
+        AppLanguage.de: 'Horizontal (1-10)',
+        AppLanguage.tr: 'Yatay (1-10)',
+        AppLanguage.system: 'Horizontal (1-10)',
+      }[lang]!;
+
+  String get verticalRows => const {
+        AppLanguage.ar: 'عمودي (1-20)',
+        AppLanguage.en: 'Vertical (1-20)',
+        AppLanguage.fr: 'Vertical (1-20)',
+        AppLanguage.es: 'Vertical (1-20)',
+        AppLanguage.de: 'Vertikal (1-20)',
+        AppLanguage.tr: 'Dikey (1-20)',
+        AppLanguage.system: 'Vertical (1-20)',
+      }[lang]!;
+
+  String get spacingMeters => const {
+        AppLanguage.ar: 'التباعد (متر)',
+        AppLanguage.en: 'Spacing (m)',
+        AppLanguage.fr: 'Espacement (m)',
+        AppLanguage.es: 'Espaciado (m)',
+        AppLanguage.de: 'Abstand (m)',
+        AppLanguage.tr: 'Aralık (m)',
+        AppLanguage.system: 'Spacing (m)',
+      }[lang]!;
+
+  String get zigzag => const {
+        AppLanguage.ar: 'مسار متعرج (Zigzag)',
+        AppLanguage.en: 'Zigzag Path',
+        AppLanguage.fr: 'Parcours Zigzag',
+        AppLanguage.es: 'Ruta Zigzag',
+        AppLanguage.de: 'Zickzack-Pfad',
+        AppLanguage.tr: 'Zikzak Yolu',
+        AppLanguage.system: 'Zigzag Path',
+      }[lang]!;
+
+  String get cellValues => const {
+        AppLanguage.ar: 'إظهار أرقام الخلايا',
+        AppLanguage.en: 'Show Cell Values',
+        AppLanguage.fr: 'Afficher Valeurs',
+        AppLanguage.es: 'Mostrar Valores',
+        AppLanguage.de: 'Zellwerte anzeigen',
+        AppLanguage.tr: 'Hücre Değerleri',
+        AppLanguage.system: 'Show Cell Values',
+      }[lang]!;
+
+  String get colorBar => const {
+        AppLanguage.ar: 'إظهار مقياس الألوان',
+        AppLanguage.en: 'Show Color Bar',
+        AppLanguage.fr: 'Barre de Couleurs',
+        AppLanguage.es: 'Barra de Color',
+        AppLanguage.de: 'Farbskala',
+        AppLanguage.tr: 'Renk Çubuğu',
+        AppLanguage.system: 'Show Color Bar',
+      }[lang]!;
+
+  String get smooth3dToggle => const {
+        AppLanguage.ar: 'تنعيم السطح 3D',
+        AppLanguage.en: 'Smooth 3D Surface',
+        AppLanguage.fr: 'Lissage 3D',
+        AppLanguage.es: 'Suavizado 3D',
+        AppLanguage.de: '3D-Glättung',
+        AppLanguage.tr: '3D Yumuşatma',
+        AppLanguage.system: 'Smooth 3D Surface',
+      }[lang]!;
+
+  String get pulseModeLabel => const {
+        AppLanguage.ar: 'وضع التسجيل',
+        AppLanguage.en: 'Pulse Mode',
+        AppLanguage.fr: 'Mode Impulsion',
+        AppLanguage.es: 'Modo Pulso',
+        AppLanguage.de: 'Impulsmodus',
+        AppLanguage.tr: 'Darbe Modu',
+        AppLanguage.system: 'Pulse Mode',
+      }[lang]!;
+
+  String get languageLabel => const {
+        AppLanguage.ar: 'اللغة',
+        AppLanguage.en: 'Language',
+        AppLanguage.fr: 'Langue',
+        AppLanguage.es: 'Idioma',
+        AppLanguage.de: 'Sprache',
+        AppLanguage.tr: 'Dil',
+        AppLanguage.system: 'Language',
+      }[lang]!;
+
+  String get recordPoint => const {
+        AppLanguage.ar: 'تسجيل نقطة (+1)',
+        AppLanguage.en: 'Record Point (+1)',
+        AppLanguage.fr: 'Enregistrer (+1)',
+        AppLanguage.es: 'Registrar (+1)',
+        AppLanguage.de: 'Punkt (+1)',
+        AppLanguage.tr: 'Nokta Ekle (+1)',
+        AppLanguage.system: 'Record Point (+1)',
+      }[lang]!;
+
+  String get undo => const {
+        AppLanguage.ar: 'تراجع',
+        AppLanguage.en: 'Undo',
+        AppLanguage.fr: 'Annuler',
+        AppLanguage.es: 'Deshacer',
+        AppLanguage.de: 'Rückgängig',
+        AppLanguage.tr: 'Geri Al',
+        AppLanguage.system: 'Undo',
+      }[lang]!;
+}
 
 class GridScanController extends ChangeNotifier {
   static const int minRows = 1;
@@ -28,8 +208,8 @@ class GridScanController extends ChangeNotifier {
   static const int minCols = 1;
   static const int maxCols = 10;
 
-  int rows = 20; // عمودي (1..20)
-  int cols = 5;  // أفقي (1..10)
+  int rows = 20;
+  int cols = 5;
   double spacingMeters = 0.30;
   bool zigzag = true;
   bool showCellValues = true;
@@ -37,6 +217,7 @@ class GridScanController extends ChangeNotifier {
   bool smooth3D = true;
   ScanPulseMode pulseMode = ScanPulseMode.onePulse;
   Duration autoInterval = const Duration(milliseconds: 700);
+  AppLanguage languageSelection = AppLanguage.system;
 
   double latestRaw = 0.0;
   double baseline = 0.0;
@@ -50,6 +231,11 @@ class GridScanController extends ChangeNotifier {
     resetMatrix();
   }
 
+  void setLanguage(AppLanguage lang) {
+    languageSelection = lang;
+    notifyListeners();
+  }
+
   void resetMatrix() {
     stopAuto();
     recording = false;
@@ -59,11 +245,11 @@ class GridScanController extends ChangeNotifier {
   }
 
   void updateDimensions({required int newRows, required int newCols}) {
-    final clampedRows = newRows.clamp(minRows, maxRows);
-    final clampedCols = newCols.clamp(minCols, maxCols);
-    if (clampedRows == rows && clampedCols == cols) return;
-    rows = clampedRows;
-    cols = clampedCols;
+    final r = newRows.clamp(minRows, maxRows);
+    final c = newCols.clamp(minCols, maxCols);
+    if (r == rows && c == cols) return;
+    rows = r;
+    cols = c;
     resetMatrix();
   }
 
@@ -74,9 +260,6 @@ class GridScanController extends ChangeNotifier {
 
   void onIncomingReading(double value) {
     latestRaw = value;
-    if (recording && pulseMode == ScanPulseMode.autoPulse && _autoTimer == null) {
-      startAuto();
-    }
     notifyListeners();
   }
 
@@ -138,9 +321,7 @@ class GridScanController extends ChangeNotifier {
     double maxVal = 1e-6;
     for (final row in matrix) {
       for (final v in row) {
-        if (v != null) {
-          maxVal = math.max(maxVal, v.abs());
-        }
+        if (v != null) maxVal = math.max(maxVal, v.abs());
       }
     }
     return maxVal;
@@ -186,212 +367,163 @@ Color heatColorForValue(double v, double maxAbs) {
   return HSVColor.fromAHSV(1.0, hue, 1.0, 1.0).toColor();
 }
 
-class GridScanScreen extends StatefulWidget {
-  final Stream<double>? readingsStream;
-  final void Function(String cmd)? onSendCommand;
-
-  const GridScanScreen({
-    super.key,
-    this.readingsStream,
-    this.onSendCommand,
-  });
+class PiScanner4DApp extends StatefulWidget {
+  const PiScanner4DApp({super.key});
 
   @override
-  State<GridScanScreen> createState() => _GridScanScreenState();
+  State<PiScanner4DApp> createState() => _PiScanner4DAppState();
 }
 
-class _GridScanScreenState extends State<GridScanScreen> {
+class _PiScanner4DAppState extends State<PiScanner4DApp> {
   final GridScanController ctrl = GridScanController();
-  StreamSubscription<double>? _sub;
-  int viewTab = 0;
-  double yaw = 0.65;
-
-  @override
-  void initState() {
-    super.initState();
-    _sub = widget.readingsStream?.listen(ctrl.onIncomingReading);
-  }
 
   @override
   void dispose() {
-    _sub?.cancel();
     ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF0A1118),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF101B26),
-          title: const Text('المسح الشبكي — pi-scanner-4d'),
-          actions: [
+    return AnimatedBuilder(
+      animation: ctrl,
+      builder: (context, _) {
+        final deviceLocale = WidgetsBinding.instance.platformDispatcher.locale;
+        final activeLang = ctrl.languageSelection == AppLanguage.system
+            ? AppStrings.resolveFromLocale(deviceLocale)
+            : ctrl.languageSelection;
+        final strings = AppStrings(activeLang);
+
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: strings.appTitle,
+          theme: ThemeData.dark(),
+          builder: (context, child) {
+            return Directionality(
+              textDirection: strings.isRtl ? TextDirection.rtl : TextDirection.ltr,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+          home: MainScannerShell(ctrl: ctrl, strings: strings),
+        );
+      },
+    );
+  }
+}
+
+class MainScannerShell extends StatefulWidget {
+  final GridScanController ctrl;
+  final AppStrings strings;
+  const MainScannerShell({super.key, required this.ctrl, required this.strings});
+
+  @override
+  State<MainScannerShell> createState() => _MainScannerShellState();
+}
+
+class _MainScannerShellState extends State<MainScannerShell> {
+  int tabIndex = 0; // 0 = Scan, 1 = Settings
+  int viewTab = 0;  // 0 = Heatmap, 1 = 3D
+  double yaw = 0.65;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = widget.ctrl;
+    final s = widget.strings;
+    final total = ctrl.rows * ctrl.cols;
+    final maxAbs = ctrl.maxAbsValue();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A1118),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF101B26),
+        title: Text(tabIndex == 0 ? s.gridScan : s.settings),
+        actions: [
+          if (tabIndex == 0) ...[
             IconButton(
-              tooltip: 'معايرة الصفر',
               icon: const Icon(Icons.tune),
-              onPressed: () {
-                ctrl.calibrateBaseline();
-                widget.onSendCommand?.call('C');
-              },
+              onPressed: ctrl.calibrateBaseline,
             ),
             IconButton(
-              tooltip: 'تصفير الشبكة',
               icon: const Icon(Icons.delete_outline),
               onPressed: ctrl.resetMatrix,
             ),
           ],
-        ),
-        body: AnimatedBuilder(
-          animation: ctrl,
-          builder: (context, _) {
-            final total = ctrl.rows * ctrl.cols;
-            final maxAbs = ctrl.maxAbsValue();
-            return Column(
-              children: [
-                _buildTopStats(total),
-                _buildControlsBar(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(
-                    children: [
-                      ChoiceChip(
-                        label: const Text('خريطة الشبكة'),
-                        selected: viewTab == 0,
-                        onSelected: (_) => setState(() => viewTab = 0),
-                      ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('سطح 3D ناعم'),
-                        selected: viewTab == 1,
-                        onSelected: (_) => setState(() => viewTab = 1),
-                      ),
-                      const Spacer(),
-                      Text('النقطة ${ctrl.currentIndex} / $total'),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: viewTab == 0
-                              ? CustomPaint(
-                                  painter: _GridHeatmapPainter(ctrl, maxAbs),
-                                  child: Container(),
-                                )
-                              : CustomPaint(
-                                  painter: _Smooth3DPainter(ctrl, maxAbs, yaw),
-                                  child: Container(),
-                                ),
-                        ),
-                        if (ctrl.showColorBar) ...[
-                          const SizedBox(width: 10),
-                          _ColorBarWidget(maxAbs: maxAbs),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (viewTab == 1)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        const Text('زاوية 3D'),
-                        Expanded(
-                          child: Slider(
-                            value: yaw,
-                            min: 0,
-                            max: math.pi * 2,
-                            onChanged: (v) => setState(() => yaw = v),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                _buildBottomActions(),
-              ],
-            );
-          },
-        ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildTopStats(int total) {
-    final diff = ctrl.latestRaw - ctrl.baseline;
-    return Container(
-      width: double.infinity,
-      color: const Color(0xFF132230),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 4,
-        children: [
-          Text('القراءة: ${diff.toStringAsFixed(2)}', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
-          Text('الأساس: ${ctrl.baseline.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white70)),
-          Text('الأبعاد: ${ctrl.cols} أفقي × ${ctrl.rows} عمودي', style: const TextStyle(color: Colors.white70)),
-          Text('المساحة: ${(ctrl.cols * ctrl.spacingMeters).toStringAsFixed(1)}م × ${(ctrl.rows * ctrl.spacingMeters).toStringAsFixed(1)}م', style: const TextStyle(color: Colors.white70)),
-          Text('الإجمالي: $total خانة', style: const TextStyle(color: Colors.white70)),
+      body: tabIndex == 0 ? _buildScanBody(ctrl, s, total, maxAbs) : _buildSettingsBody(ctrl, s),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tabIndex,
+        onDestinationSelected: (i) => setState(() => tabIndex = i),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.grid_on), label: s.gridScan),
+          NavigationDestination(icon: const Icon(Icons.settings), label: s.settings),
         ],
       ),
     );
   }
 
-  Widget _buildControlsBar() {
-    return ExpansionTile(
-      initiallyExpanded: true,
-      title: const Text('تخصيص الشبكة (أفقي 1-10 / عمودي 1-20)'),
+  Widget _buildScanBody(GridScanController ctrl, AppStrings s, int total, double maxAbs) {
+    final diff = ctrl.latestRaw - ctrl.baseline;
+    return Column(
       children: [
+        Container(
+          width: double.infinity,
+          color: const Color(0xFF132230),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              Text('Δ ${diff.toStringAsFixed(2)}', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+              Text('${ctrl.cols} × ${ctrl.rows}'),
+              Text('${(ctrl.cols * ctrl.spacingMeters).toStringAsFixed(1)}m × ${(ctrl.rows * ctrl.spacingMeters).toStringAsFixed(1)}m'),
+              Text('${ctrl.currentIndex} / $total'),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Column(
+          child: Row(
             children: [
-              _dimensionControl(
-                label: 'أفقي (أعمدة)',
-                value: ctrl.cols,
-                min: GridScanController.minCols,
-                max: GridScanController.maxCols,
-                onChanged: (v) => ctrl.updateDimensions(newRows: ctrl.rows, newCols: v),
-              ),
-              _dimensionControl(
-                label: 'عمودي (صفوف)',
-                value: ctrl.rows,
-                min: GridScanController.minRows,
-                max: GridScanController.maxRows,
-                onChanged: (v) => ctrl.updateDimensions(newRows: v, newCols: ctrl.cols),
-              ),
-              Row(
-                children: [
-                  const Text('التباعد (م): '),
-                  Expanded(
-                    child: Slider(
-                      value: ctrl.spacingMeters,
-                      min: 0.10,
-                      max: 1.00,
-                      divisions: 18,
-                      label: ctrl.spacingMeters.toStringAsFixed(2),
-                      onChanged: (v) => setState(() => ctrl.spacingMeters = v),
-                    ),
-                  ),
+              ChoiceChip(label: Text(s.heatmap), selected: viewTab == 0, onSelected: (_) => setState(() => viewTab = 0)),
+              const SizedBox(width: 8),
+              ChoiceChip(label: Text(s.surface3d), selected: viewTab == 1, onSelected: (_) => setState(() => viewTab = 1)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: viewTab == 0
+                      ? CustomPaint(painter: _GridHeatmapPainter(ctrl, maxAbs), child: Container())
+                      : CustomPaint(painter: _Smooth3DPainter(ctrl, maxAbs, yaw), child: Container()),
+                ),
+                if (ctrl.showColorBar) ...[
+                  const SizedBox(width: 10),
+                  _ColorBarWidget(maxAbs: maxAbs),
                 ],
+              ],
+            ),
+          ),
+        ),
+        if (viewTab == 1)
+          Slider(value: yaw, min: 0, max: math.pi * 2, onChanged: (v) => setState(() => yaw = v)),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: ctrl.pulseMode == ScanPulseMode.onePulse ? ctrl.recordOnePoint : ctrl.toggleRecording,
+                  icon: Icon(ctrl.pulseMode == ScanPulseMode.onePulse ? Icons.add_location_alt : (ctrl.recording ? Icons.stop : Icons.play_arrow)),
+                  label: Text(s.recordPoint),
+                ),
               ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilterChip(label: const Text('متعرج Zigzag'), selected: ctrl.zigzag, onSelected: (v) => setState(() { ctrl.zigzag = v; ctrl.resetMatrix(); })),
-                  FilterChip(label: const Text('أرقام الخلايا'), selected: ctrl.showCellValues, onSelected: (v) => setState(() => ctrl.showCellValues = v)),
-                  FilterChip(label: const Text('مقياس الألوان'), selected: ctrl.showColorBar, onSelected: (v) => setState(() => ctrl.showColorBar = v)),
-                  FilterChip(label: const Text('تنعيم 3D'), selected: ctrl.smooth3D, onSelected: (v) => setState(() => ctrl.smooth3D = v)),
-                  ChoiceChip(label: const Text('One Pulse (+1)'), selected: ctrl.pulseMode == ScanPulseMode.onePulse, onSelected: (_) => setState(() { ctrl.pulseMode = ScanPulseMode.onePulse; ctrl.stopAuto(); })),
-                  ChoiceChip(label: const Text('Auto Pulse'), selected: ctrl.pulseMode == ScanPulseMode.autoPulse, onSelected: (_) => setState(() => ctrl.pulseMode = ScanPulseMode.autoPulse)),
-                ],
-              ),
+              const SizedBox(width: 8),
+              OutlinedButton(onPressed: ctrl.undoPoint, child: Text(s.undo)),
             ],
           ),
         ),
@@ -399,65 +531,104 @@ class _GridScanScreenState extends State<GridScanScreen> {
     );
   }
 
-  Widget _dimensionControl({
-    required String label,
-    required int value,
-    required int min,
-    required int max,
-    required ValueChanged<int> onChanged,
-  }) {
-    return Row(
+  Widget _buildSettingsBody(GridScanController ctrl, AppStrings s) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        SizedBox(width: 112, child: Text('$label ($min-$max)')),
-        IconButton(
-          onPressed: value > min ? () => onChanged(value - 1) : null,
-          icon: const Icon(Icons.remove_circle_outline),
+        Text(s.languageLabel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<AppLanguage>(
+          value: ctrl.languageSelection,
+          items: const [
+            DropdownMenuItem(value: AppLanguage.system, child: Text('System / تلقائي')),
+            DropdownMenuItem(value: AppLanguage.ar, child: Text('العربية')),
+            DropdownMenuItem(value: AppLanguage.en, child: Text('English')),
+            DropdownMenuItem(value: AppLanguage.fr, child: Text('Français')),
+            DropdownMenuItem(value: AppLanguage.es, child: Text('Español')),
+            DropdownMenuItem(value: AppLanguage.de, child: Text('Deutsch')),
+            DropdownMenuItem(value: AppLanguage.tr, child: Text('Türkçe')),
+          ],
+          onChanged: (v) {
+            if (v != null) ctrl.setLanguage(v);
+          },
         ),
-        SizedBox(
-          width: 28,
-          child: Text('$value', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const Divider(height: 28),
+        _dimRow(s.horizontalCols, ctrl.cols, 1, 10, (v) => ctrl.updateDimensions(newRows: ctrl.rows, newCols: v)),
+        _dimRow(s.verticalRows, ctrl.rows, 1, 20, (v) => ctrl.updateDimensions(newRows: v, newCols: ctrl.cols)),
+        Row(
+          children: [
+            Text(s.spacingMeters),
+            Expanded(
+              child: Slider(
+                value: ctrl.spacingMeters,
+                min: 0.10,
+                max: 1.00,
+                divisions: 18,
+                label: ctrl.spacingMeters.toStringAsFixed(2),
+                onChanged: (v) => setState(() => ctrl.spacingMeters = v),
+              ),
+            ),
+          ],
         ),
-        IconButton(
-          onPressed: value < max ? () => onChanged(value + 1) : null,
-          icon: const Icon(Icons.add_circle_outline),
+        SwitchListTile(
+          title: Text(s.zigzag),
+          value: ctrl.zigzag,
+          onChanged: (v) {
+            ctrl.zigzag = v;
+            ctrl.resetMatrix();
+          },
         ),
-        Expanded(
-          child: Slider(
-            value: value.toDouble(),
-            min: min.toDouble(),
-            max: max.toDouble(),
-            divisions: max - min,
-            label: '$value',
-            onChanged: (v) => onChanged(v.round()),
+        SwitchListTile(
+          title: Text(s.cellValues),
+          value: ctrl.showCellValues,
+          onChanged: (v) => setState(() => ctrl.showCellValues = v),
+        ),
+        SwitchListTile(
+          title: Text(s.colorBar),
+          value: ctrl.showColorBar,
+          onChanged: (v) => setState(() => ctrl.showColorBar = v),
+        ),
+        SwitchListTile(
+          title: Text(s.smooth3dToggle),
+          value: ctrl.smooth3D,
+          onChanged: (v) => setState(() => ctrl.smooth3D = v),
+        ),
+        ListTile(
+          title: Text(s.pulseModeLabel),
+          trailing: SegmentedButton<ScanPulseMode>(
+            segments: const [
+              ButtonSegment(value: ScanPulseMode.onePulse, label: Text('+1')),
+              ButtonSegment(value: ScanPulseMode.autoPulse, label: Text('Auto')),
+            ],
+            selected: {ctrl.pulseMode},
+            onSelectionChanged: (set) {
+              ctrl.pulseMode = set.first;
+              ctrl.stopAuto();
+              setState(() {});
+            },
           ),
         ),
       ],
     );
   }
 
-  Widget _buildBottomActions() {
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: ctrl.pulseMode == ScanPulseMode.onePulse ? ctrl.recordOnePoint : ctrl.toggleRecording,
-              icon: Icon(ctrl.pulseMode == ScanPulseMode.onePulse ? Icons.add_location_alt : (ctrl.recording ? Icons.stop : Icons.play_arrow)),
-              label: Text(
-                ctrl.pulseMode == ScanPulseMode.onePulse
-                    ? 'تسجيل نقطة (+1)'
-                    : (ctrl.recording ? 'إيقاف التلقائي' : 'بدء التلقائي'),
-              ),
-            ),
+  Widget _dimRow(String label, int val, int min, int max, ValueChanged<int> onChanged) {
+    return Row(
+      children: [
+        SizedBox(width: 135, child: Text(label)),
+        IconButton(onPressed: val > min ? () => onChanged(val - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+        SizedBox(width: 28, child: Text('$val', textAlign: TextAlign.center)),
+        IconButton(onPressed: val < max ? () => onChanged(val + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+        Expanded(
+          child: Slider(
+            value: val.toDouble(),
+            min: min.toDouble(),
+            max: max.toDouble(),
+            divisions: max - min,
+            onChanged: (v) => onChanged(v.round()),
           ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: ctrl.undoPoint,
-            child: const Text('تراجع'),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -469,7 +640,7 @@ class _ColorBarWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 58,
+      width: 56,
       child: Column(
         children: [
           Text('+${maxAbs.toStringAsFixed(1)}', style: const TextStyle(fontSize: 10, color: Colors.white70)),
@@ -517,11 +688,10 @@ class _GridHeatmapPainter extends CustomPainter {
     final borderPaint = Paint()..style = PaintingStyle.stroke..color = Colors.white24..strokeWidth = 1;
     final activePaint = Paint()..style = PaintingStyle.stroke..color = Colors.amber..strokeWidth = 2.5;
 
-    const labelStyle = TextStyle(color: Colors.white60, fontSize: 10);
     for (int r = 0; r < ctrl.rows; r++) {
       final y = padTop + r * cellH;
       final tp = TextPainter(
-        text: TextSpan(text: '${(r * ctrl.spacingMeters).toStringAsFixed(1)}m', style: labelStyle),
+        text: TextSpan(text: '${(r * ctrl.spacingMeters).toStringAsFixed(1)}m', style: const TextStyle(color: Colors.white60, fontSize: 10)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(2, y + cellH * 0.25));
@@ -530,8 +700,7 @@ class _GridHeatmapPainter extends CustomPainter {
         final x = padLeft + c * cellW;
         final rect = Rect.fromLTWH(x, y, cellW, cellH);
         final val = ctrl.matrix[r][c];
-        final fill = Paint()..color = val == null ? Colors.black : heatColorForValue(val, maxAbs);
-        canvas.drawRect(rect, fill);
+        canvas.drawRect(rect, Paint()..color = val == null ? Colors.black : heatColorForValue(val, maxAbs));
         canvas.drawRect(rect, borderPaint);
 
         if (r == activeCoord.$1 && c == activeCoord.$2) {
@@ -540,10 +709,7 @@ class _GridHeatmapPainter extends CustomPainter {
 
         if (ctrl.showCellValues && val != null && cellW > 24 && cellH > 14) {
           final vtp = TextPainter(
-            text: TextSpan(
-              text: val.toStringAsFixed(0),
-              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-            ),
+            text: TextSpan(text: val.toStringAsFixed(0), style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
             textDirection: TextDirection.ltr,
           )..layout();
           vtp.paint(canvas, Offset(x + (cellW - vtp.width) / 2, y + (cellH - vtp.height) / 2));
@@ -588,13 +754,14 @@ class _Smooth3DPainter extends CustomPainter {
         final v = m[r][c];
         if (v == null) continue;
         final clampedH = (v / maxAbs).clamp(-1.0, 1.0) * ext * 0.22;
-        final base = project(c + 0.5, r + 0.5, 0);
-        final top = project(c + 0.5, r + 0.5, clampedH);
-        final paint = Paint()
-          ..color = heatColorForValue(v, maxAbs)
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.round;
-        canvas.drawLine(base, top, paint);
+        canvas.drawLine(
+          project(c + 0.5, r + 0.5, 0),
+          project(c + 0.5, r + 0.5, clampedH),
+          Paint()
+            ..color = heatColorForValue(v, maxAbs)
+            ..strokeWidth = strokeWidth
+            ..strokeCap = StrokeCap.round,
+        );
       }
     }
   }
