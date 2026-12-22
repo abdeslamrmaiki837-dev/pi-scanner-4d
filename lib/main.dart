@@ -947,7 +947,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                             style: TextStyle(color: Colors.red),
                           ),
                           TextSpan(
-                            text: 'O',
+                            text: 'A',
                             style: TextStyle(color: Colors.green),
                           ),
                           TextSpan(
@@ -956,15 +956,11 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                           ),
                           TextSpan(
                             text: 'O',
-                            style: TextStyle(color: Colors.green),
+                            style: TextStyle(color: Colors.red),
                           ),
                           TextSpan(
                             text: 'C',
                             style: TextStyle(color: Colors.red),
-                          ),
-                          TextSpan(
-                            text: 'O',
-                            style: TextStyle(color: Colors.green),
                           ),
                         ],
                       ),
