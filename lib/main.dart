@@ -928,45 +928,48 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                       ),
                     );
                   },
-                  child: Text.rich(
-                    const TextSpan(
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                        letterSpacing: 1.0,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text.rich(
+                      const TextSpan(
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          letterSpacing: 1.0,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: 'PI SCAN 4D ',
+                            style: TextStyle(color: Colors.amber),
+                          ),
+                          TextSpan(
+                            text: 'M',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                          TextSpan(
+                            text: 'O',
+                            style: TextStyle(color: Colors.green),
+                          ),
+                          TextSpan(
+                            text: 'R',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                          TextSpan(
+                            text: 'O',
+                            style: TextStyle(color: Colors.green),
+                          ),
+                          TextSpan(
+                            text: 'C',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                          TextSpan(
+                            text: 'O',
+                            style: TextStyle(color: Colors.green),
+                          ),
+                        ],
                       ),
-                      children: [
-                        TextSpan(
-                          text: 'PI SCAN 4D ',
-                          style: TextStyle(color: Colors.amber),
-                        ),
-                        TextSpan(
-                          text: 'M',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                        TextSpan(
-                          text: '★',
-                          style: TextStyle(color: Colors.green, fontSize: 17),
-                        ),
-                        TextSpan(
-                          text: 'R',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                        TextSpan(
-                          text: '★',
-                          style: TextStyle(color: Colors.green, fontSize: 17),
-                        ),
-                        TextSpan(
-                          text: 'C',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                        TextSpan(
-                          text: '★',
-                          style: TextStyle(color: Colors.green, fontSize: 17),
-                        ),
-                      ],
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
                 ),
               ),
