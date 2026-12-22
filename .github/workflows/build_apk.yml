@@ -68,6 +68,31 @@ jobs:
               print("Patched gradle:", path)
           PY
 
+      - name: Fix legacy jcenter() in flutter_bluetooth_serial
+        run: |
+          python3 - <<'PY'
+          import glob, os, re
+
+          search_roots = ["android"]
+          pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
+          if os.path.isdir(pub_cache):
+              search_roots.append(pub_cache)
+
+          for root in search_roots:
+              for path in glob.glob(f"{root}/**/build.gradle*", recursive=True):
+                  try:
+                      with open(path, "r", encoding="utf-8") as f:
+                          s = f.read()
+                  except Exception:
+                      continue
+                  if "jcenter()" in s:
+                      new_s = re.sub(r"^\s*jcenter\(\)\s*\n?", "", s, flags=re.M)
+                      if new_s != s:
+                          with open(path, "w", encoding="utf-8") as f:
+                              f.write(new_s)
+                          print("Removed jcenter() from:", path)
+          PY
+
       - name: Build Release APK
         run: flutter build apk --release
 
