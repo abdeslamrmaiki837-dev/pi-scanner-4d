@@ -1,5 +1,4 @@
-
-name: Build PI 4D Scanner APK
+name: Build APK
 
 on:
   push:
@@ -17,42 +16,51 @@ jobs:
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
-          channel: 'stable'
+          channel: stable
 
-      - name: Create Android platform files if missing
-        run: flutter create --platforms=android --project-name pi_scanner_4d .
-
-      - name: Get dependencies
+      - name: Install dependencies
         run: flutter pub get
 
-      - name: Force compileSdk and targetSdk 34 cleanly
+      - name: Patch Android SDK & Kotlin version
         run: |
-          python3 -c '
-          import glob, os, re
+          python3 - <<'PY'
+          import glob, re
 
-          patterns = [
-              "android/**/build.gradle*",
-              os.path.expanduser("~/.pub-cache/hosted/pub.dev/flutter_bluetooth_serial*/android/build.gradle*")
-          ]
-          for pat in patterns:
-              for path in glob.glob(pat, recursive=True):
-                  with open(path, "r") as f:
-                      s = f.read()
-                  s = re.sub(r"(?m)^(\s*compileSdkVersion)\s+\S+", r"\1 34", s)
-                  s = re.sub(r"(?m)^(\s*compileSdk)\s*=\s*\S+", r"\1 = 34", s)
-                  s = re.sub(r"(?m)^(\s*targetSdkVersion)\s+\S+", r"\1 34", s)
-                  s = re.sub(r"(?m)^(\s*targetSdk)\s*=\s*\S+", r"\1 = 34", s)
-                  with open(path, "w") as f:
-                      f.write(s)
-                  print("Patched:", path)
-          '
+          kotlin_ver = "2.0.21"
+
+          for path in glob.glob("android/**/settings.gradle*", recursive=True):
+              with open(path, "r", encoding="utf-8") as f:
+                  s = f.read()
+              s = re.sub(
+                  r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])',
+                  rf'\g<1>{kotlin_ver}\g<2>',
+                  s,
+              )
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(s)
+              print("Patched settings:", path)
+
+          for path in glob.glob("android/**/build.gradle*", recursive=True):
+              with open(path, "r", encoding="utf-8") as f:
+                  s = f.read()
+              s = re.sub(
+                  r"(ext\.kotlin_version\s*=\s*['\"])[^'\"]+(['\"])",
+                  rf"\g<1>{kotlin_ver}\g<2>",
+                  s,
+              )
+              s = re.sub(r"(?m)^(\s*compileSdk)\s*=\s*\S+", r"\1 = 34", s)
+              s = re.sub(r"(?m)^(\s*targetSdkVersion)\s+\S+", r"\1 34", s)
+              s = re.sub(r"(?m)^(\s*targetSdk)\s*=\s*\S+", r"\1 = 34", s)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(s)
+              print("Patched gradle:", path)
+          PY
 
       - name: Build Release APK
         run: flutter build apk --release
