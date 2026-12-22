@@ -177,14 +177,14 @@ class AppStrings {
       AppLang.tr: 'Dil',
     },
     'idle': {
-      AppLang.ar: 'في وضع الانتظار (أزرار الجهاز)',
-      AppLang.en: 'Idle (Hardware Buttons)',
-      AppLang.fr: 'Veille (Boutons appareil)',
-      AppLang.es: 'En espera (Botones equipo)',
-      AppLang.it: 'In attesa (Tasti dispositivo)',
-      AppLang.de: 'Bereit (Gerätetasten)',
-      AppLang.pt: 'Espera (Botões do aparelho)',
-      AppLang.tr: 'Beklemede (Cihaz Tuşları)',
+      AppLang.ar: 'بانتظار بدء المسح من الجهاز',
+      AppLang.en: 'Waiting for Device Scan',
+      AppLang.fr: 'En attente du scan',
+      AppLang.es: 'Esperando escaneo',
+      AppLang.it: 'In attesa di scansione',
+      AppLang.de: 'Warte auf Scan',
+      AppLang.pt: 'Aguardando leitura',
+      AppLang.tr: 'Cihaz Taraması Bekleniyor',
     },
     'single_scan': {
       AppLang.ar: 'قراءة فردية من الجهاز',
@@ -371,14 +371,14 @@ Color scannerPaletteColor(double value, {double baseline = 150.0}) {
 }
 
 // ============================================================================
-// 3. GRID SCAN DATA
+// 3. GRID SCAN DATA (EMPTY CELLS ON START)
 // ============================================================================
 
 class GridScanData {
   final int rows;
   final int cols;
   final double stepMeters;
-  final List<List<double>> cells;
+  final List<List<double?>> cells;
   final List<double> history = [];
   int cursor = 0;
 
@@ -386,15 +386,14 @@ class GridScanData {
     this.rows = 12,
     this.cols = 6,
     this.stepMeters = 0.3,
-    double initialValue = 150.0,
-  }) : cells = List.generate(rows, (_) => List.filled(cols, initialValue));
+  }) : cells = List.generate(rows, (_) => List<double?>.filled(cols, null));
 
-  void reset(double baseline) {
+  void reset() {
     cursor = 0;
     history.clear();
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
-        cells[r][c] = baseline;
+        cells[r][c] = null;
       }
     }
   }
@@ -404,16 +403,14 @@ class GridScanData {
     if (history.length > 200) history.removeAt(0);
     final total = rows * cols;
     final idx = cursor % total;
-    final r = idx ~/ cols;
-    final c = idx % cols;
-    cells[r][c] = v;
+    cells[idx ~/ cols][idx % cols] = v;
     cursor++;
   }
 
   Future<File> exportCsv() async {
     final sb = StringBuffer();
     for (final row in cells) {
-      sb.writeln(row.map((e) => e.toStringAsFixed(1)).join(','));
+      sb.writeln(row.map((e) => e == null ? '' : e.toStringAsFixed(1)).join(','));
     }
     final file = File(
       '${Directory.systemTemp.path}/pi_scanner_4d_${DateTime.now().millisecondsSinceEpoch}.csv',
@@ -884,9 +881,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                               baseline: _telemetry.baseline,
                               onOpenLangCarousel: widget.onChangeLang,
                               onResetGrid: () {
-                                setState(
-                                  () => _grid.reset(_telemetry.baseline),
-                                );
+                                setState(() => _grid.reset());
                               },
                             ),
                           ),
@@ -1198,24 +1193,33 @@ class _CellsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activeIdx = grid.cursor % (grid.rows * grid.cols);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: List.generate(grid.rows, (r) {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: List.generate(grid.cols, (c) {
+            final idx = r * grid.cols + c;
             final v = grid.cells[r][c];
-            final color = scannerPaletteColor(v, baseline: baseline);
+            final isWaiting = idx == activeIdx;
+            final bg = v == null
+                ? Colors.black
+                : scannerPaletteColor(v, baseline: baseline);
+
             return Container(
               width: 52,
               height: 36,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: color,
-                border: Border.all(color: Colors.white30, width: 0.6),
+                color: bg,
+                border: Border.all(
+                  color: isWaiting ? Colors.amber : Colors.white24,
+                  width: isWaiting ? 1.4 : 0.6,
+                ),
               ),
               child: Text(
-                v.toStringAsFixed(0),
+                v == null ? '' : v.toStringAsFixed(0),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 11,
@@ -1256,10 +1260,15 @@ class _Heatmap3DPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final origin = Offset(size.width * 0.5, size.height * 0.22);
+    final wirePaint = Paint()
+      ..color = Colors.white24
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+
     for (var r = 0; r < grid.rows; r++) {
       for (var c = 0; c < grid.cols; c++) {
         final v = grid.cells[r][c];
-        final elevation = (v - baseline).clamp(-60.0, 70.0);
+        final elevation = v == null ? 0.0 : (v - baseline).clamp(-60.0, 70.0);
         final p0 = _project(c.toDouble(), r.toDouble(), elevation, origin);
         final p1 = _project(c + 1.0, r.toDouble(), elevation, origin);
         final p2 = _project(c + 1.0, r + 1.0, elevation, origin);
@@ -1272,10 +1281,13 @@ class _Heatmap3DPainter extends CustomPainter {
           ..lineTo(p3.dx, p3.dy)
           ..close();
 
-        final paint = Paint()
-          ..color = scannerPaletteColor(v, baseline: baseline)
-          ..style = PaintingStyle.fill;
-        canvas.drawPath(path, paint);
+        if (v != null) {
+          final paint = Paint()
+            ..color = scannerPaletteColor(v, baseline: baseline)
+            ..style = PaintingStyle.fill;
+          canvas.drawPath(path, paint);
+        }
+        canvas.drawPath(path, wirePaint);
       }
     }
   }
