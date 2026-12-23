@@ -12,6 +12,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -93,6 +99,13 @@ jobs:
             flutter create --platforms=android --project-name pi_scanner_4d .
           fi
           dart run flutter_launcher_icons
+
+      - name: Sync Gradle Wrapper
+        run: |
+          if [ -f "android/gradle/wrapper/wrapper.properties" ]; then
+            sed -i 's|gradle-[0-9.]*-all.zip|gradle-8.7-all.zip|g' android/gradle/wrapper/wrapper.properties
+            cat android/gradle/wrapper/wrapper.properties
+          fi
 
       - name: Build Release APK
         run: flutter build apk --release
