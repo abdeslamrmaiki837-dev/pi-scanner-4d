@@ -31,17 +31,7 @@ jobs:
       - name: Normalize Color.withValues for Flutter 3.24
         run: |
           if [ -f "lib/main.dart" ]; then
-            python3 - << 'EOF'
-            from pathlib import Path
-            import re
-
-            p = Path("lib/main.dart")
-            src = p.read_text(encoding="utf-8")
-            updated = re.sub(r"\.withValues\(\s*alpha\s*:\s*([^)]+)\)", r".withOpacity(\1)", src)
-            if updated != src:
-                p.write_text(updated, encoding="utf-8")
-                print("Replaced .withValues(alpha: ...) with .withOpacity(...) in lib/main.dart")
-            EOF
+            python3 -c 'import pathlib, re; p = pathlib.Path("lib/main.dart"); s = p.read_text(encoding="utf-8"); n = re.sub(r"\.withValues\(\s*alpha\s*:\s*([^)]+)\)", r".withOpacity(\1)", s); p.write_text(n, encoding="utf-8") if n != s else None'
           fi
 
       - name: Generate 4-Color Grid Icon
