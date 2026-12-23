@@ -1,67 +1,32 @@
-      - name: Generate 4-Color Grid Icon
-        timeout-minutes: 5
-        run: |
-          mkdir -p assets/icon
-          python3 - << 'EOF'
-          import struct, zlib
+name: pi_scanner_4d
+description: 3D and grid scanner app for Arduino with Bluetooth
+publish_to: "none"
+version: 1.0.0+1
 
-          W = H = 512
-          BG = (10, 15, 20)        # #0A0F14
-          GOLD = (243, 213, 123)   # #F3D57B
-          BLUE = (0, 102, 255)     # #0066FF
-          GREEN = (46, 158, 46)    # #2E9E2E
-          RED = (255, 42, 0)       # #FF2A00
-          YELLOW = (255, 208, 0)   # #FFD000
+environment:
+  sdk: ">=3.0.0 <4.0.0"
 
-          def in_rounded_rect(x, y, x0, y0, x1, y1, r):
-              if x < x0 or x > x1 or y < y0 or y > y1:
-                  return False
-              ix0, iy0 = x0 + r, y0 + r
-              ix1, iy1 = x1 - r, y1 - r
-              if x < ix0 and y < iy0:
-                  return (x - ix0) ** 2 + (y - iy0) ** 2 <= r * r
-              if x > ix1 and y < iy0:
-                  return (x - ix1) ** 2 + (y - iy0) ** 2 <= r * r
-              if x < ix0 and y > iy1:
-                  return (x - ix0) ** 2 + (y - iy1) ** 2 <= r * r
-              if x > ix1 and y > iy1:
-                  return (x - ix1) ** 2 + (y - iy1) ** 2 <= r * r
-              return True
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_bluetooth_serial:
+    git:
+      url: https://github.com/edufolly/flutter_bluetooth_serial.git
+  path_provider: ^2.1.4
+  permission_handler: ^11.3.1
 
-          def in_frame_border(x, y, x0, y0, x1, y1, r, w):
-              return in_rounded_rect(x, y, x0, y0, x1, y1, r) and not in_rounded_rect(
-                  x, y, x0 + w, y0 + w, x1 - w, y1 - w, max(0, r - w)
-              )
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.1
 
-          rows = bytearray()
-          for y in range(H):
-              rows.append(0)
-              for x in range(W):
-                  c = BG
-                  if in_frame_border(x, y, 30, 30, 482, 482, 80, 14):
-                      c = GOLD
-                  elif in_rounded_rect(x, y, 75, 75, 246, 246, 24):
-                      c = BLUE
-                  elif in_rounded_rect(x, y, 266, 75, 437, 246, 24):
-                      c = GREEN
-                  elif in_rounded_rect(x, y, 75, 266, 246, 437, 24):
-                      c = RED
-                  elif in_rounded_rect(x, y, 266, 266, 437, 437, 24):
-                      c = YELLOW
-                  rows.extend(c)
-              if y % 128 == 0:
-                  print(f"Row {y}/{H}", flush=True)
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#0A0F14"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
 
-          def chunk(tag, data):
-              crc = zlib.crc32(tag + data) & 0xFFFFFFFF
-              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
-
-          ihdr = struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0)
-          idat = zlib.compress(bytes(rows), level=6)
-          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
-
-          with open("assets/icon/app_icon.png", "wb") as f:
-              f.write(png)
-          print("Generated assets/icon/app_icon.png", flush=True)
-          EOF
-          dart run flutter_launcher_icons
+flutter:
+  uses-material-design: true
