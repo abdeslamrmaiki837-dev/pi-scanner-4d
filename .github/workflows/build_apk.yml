@@ -89,8 +89,8 @@ jobs:
           print("Generated assets/icon/app_icon.png", flush=True)
           EOF
           if [ ! -f "android/app/src/main/AndroidManifest.xml" ]; then
-            echo "AndroidManifest.xml missing, scaffolding android platform...[span_1](start_span)"[span_1](end_span)
-            flutter create --platforms=android --project-name pi_scanner_4d .[span_2](start_span)[span_2](end_span)
+            echo "AndroidManifest.xml missing, scaffolding android platform..."
+            flutter create --platforms=android --project-name pi_scanner_4d .
           fi
           dart run flutter_launcher_icons
 
