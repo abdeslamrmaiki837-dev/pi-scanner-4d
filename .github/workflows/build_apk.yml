@@ -23,24 +23,70 @@ jobs:
         run: flutter pub get
 
       - name: Generate 4-Color Grid Icon
+        timeout-minutes: 5
         run: |
           mkdir -p assets/icon
           python3 - << 'EOF'
-          import subprocess, sys
-          try:
-              from PIL import Image, ImageDraw
-          except ImportError:
-              subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'pillow'])
-              from PIL import Image, ImageDraw
+          import struct, zlib
 
-          img = Image.new('RGB', (1024, 1024), '#0A0F14')
-          d = ImageDraw.Draw(img)
-          d.rounded_rectangle([60, 60, 964, 964], radius=160, outline='#F3D57B', width=28)
-          d.rounded_rectangle([150, 150, 492, 492], radius=48, fill='#0066FF')
-          d.rounded_rectangle([532, 150, 874, 492], radius=48, fill='#2E9E2E')
-          d.rounded_rectangle([150, 532, 492, 874], radius=48, fill='#FF2A00')
-          d.rounded_rectangle([532, 532, 874, 874], radius=48, fill='#FFD000')
-          img.save('assets/icon/app_icon.png')
+          W = H = 512
+          BG = (10, 15, 20)
+          GOLD = (243, 213, 123)
+          BLUE = (0, 102, 255)
+          GREEN = (46, 158, 46)
+          RED = (255, 42, 0)
+          YELLOW = (255, 208, 0)
+
+          def in_rounded_rect(x, y, x0, y0, x1, y1, r):
+              if x < x0 or x > x1 or y < y0 or y > y1:
+                  return False
+              ix0, iy0 = x0 + r, y0 + r
+              ix1, iy1 = x1 - r, y1 - r
+              if x < ix0 and y < iy0:
+                  return (x - ix0) ** 2 + (y - iy0) ** 2 <= r * r
+              if x > ix1 and y < iy0:
+                  return (x - ix1) ** 2 + (y - iy0) ** 2 <= r * r
+              if x < ix0 and y > iy1:
+                  return (x - ix0) ** 2 + (y - iy1) ** 2 <= r * r
+              if x > ix1 and y > iy1:
+                  return (x - ix1) ** 2 + (y - iy1) ** 2 <= r * r
+              return True
+
+          def in_frame_border(x, y, x0, y0, x1, y1, r, w):
+              return in_rounded_rect(x, y, x0, y0, x1, y1, r) and not in_rounded_rect(
+                  x, y, x0 + w, y0 + w, x1 - w, y1 - w, max(0, r - w)
+              )
+
+          rows = bytearray()
+          for y in range(H):
+              rows.append(0)
+              for x in range(W):
+                  c = BG
+                  if in_frame_border(x, y, 30, 30, 482, 482, 80, 14):
+                      c = GOLD
+                  elif in_rounded_rect(x, y, 75, 75, 246, 246, 24):
+                      c = BLUE
+                  elif in_rounded_rect(x, y, 266, 75, 437, 246, 24):
+                      c = GREEN
+                  elif in_rounded_rect(x, y, 75, 266, 246, 437, 24):
+                      c = RED
+                  elif in_rounded_rect(x, y, 266, 266, 437, 437, 24):
+                      c = YELLOW
+                  rows.extend(c)
+              if y % 128 == 0:
+                  print(f"Row {y}/{H}", flush=True)
+
+          def chunk(tag, data):
+              crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
+
+          ihdr = struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0)
+          idat = zlib.compress(bytes(rows), level=6)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+          with open("assets/icon/app_icon.png", "wb") as f:
+              f.write(png)
+          print("Generated assets/icon/app_icon.png", flush=True)
           EOF
           dart run flutter_launcher_icons
 
