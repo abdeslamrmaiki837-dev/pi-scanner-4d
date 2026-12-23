@@ -25,6 +25,16 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -112,6 +122,38 @@ jobs:
             sed -i 's|gradle-[0-9.]*-all.zip|gradle-8.7-all.zip|g' android/gradle/wrapper/wrapper.properties
             cat android/gradle/wrapper/wrapper.properties
           fi
+
+      - name: Patch Android SDK & Kotlin for flutter_bluetooth_serial
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          app_gradle = Path("android/app/build.gradle")
+          if app_gradle.exists():
+              txt = app_gradle.read_text(encoding="utf-8")
+              txt = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 34", txt)
+              txt = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 34", txt)
+              app_gradle.write_text(txt, encoding="utf-8")
+
+          app_gradle_kts = Path("android/app/build.gradle.kts")
+          if app_gradle_kts.exists():
+              txt = app_gradle_kts.read_text(encoding="utf-8")
+              txt = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 34", txt)
+              app_gradle_kts.write_text(txt, encoding="utf-8")
+
+          settings = Path("android/settings.gradle")
+          if settings.exists():
+              txt = settings.read_text(encoding="utf-8")
+              txt = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>1.9.24\g<2>', txt)
+              settings.write_text(txt, encoding="utf-8")
+
+          root_gradle = Path("android/build.gradle")
+          if root_gradle.exists():
+              txt = root_gradle.read_text(encoding="utf-8")
+              txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.24'", txt)
+              root_gradle.write_text(txt, encoding="utf-8")
+          EOF
 
       - name: Build Release APK
         run: flutter build apk --release
