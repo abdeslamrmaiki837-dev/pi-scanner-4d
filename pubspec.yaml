@@ -1,10 +1,11 @@
       - name: Generate 4-Color Grid Icon
+        timeout-minutes: 5
         run: |
           mkdir -p assets/icon
           python3 - << 'EOF'
           import struct, zlib
 
-          W = H = 1024
+          W = H = 512
           BG = (10, 15, 20)        # #0A0F14
           GOLD = (243, 213, 123)   # #F3D57B
           BLUE = (0, 102, 255)     # #0066FF
@@ -34,20 +35,22 @@
 
           rows = bytearray()
           for y in range(H):
-              rows.append(0)  # PNG filter type 0
+              rows.append(0)
               for x in range(W):
                   c = BG
-                  if in_frame_border(x, y, 60, 60, 964, 964, 160, 28):
+                  if in_frame_border(x, y, 30, 30, 482, 482, 80, 14):
                       c = GOLD
-                  elif in_rounded_rect(x, y, 150, 150, 492, 492, 48):
+                  elif in_rounded_rect(x, y, 75, 75, 246, 246, 24):
                       c = BLUE
-                  elif in_rounded_rect(x, y, 532, 150, 874, 492, 48):
+                  elif in_rounded_rect(x, y, 266, 75, 437, 246, 24):
                       c = GREEN
-                  elif in_rounded_rect(x, y, 150, 532, 492, 874, 48):
+                  elif in_rounded_rect(x, y, 75, 266, 246, 437, 24):
                       c = RED
-                  elif in_rounded_rect(x, y, 532, 532, 874, 874, 48):
+                  elif in_rounded_rect(x, y, 266, 266, 437, 437, 24):
                       c = YELLOW
                   rows.extend(c)
+              if y % 128 == 0:
+                  print(f"Row {y}/{H}", flush=True)
 
           def chunk(tag, data):
               crc = zlib.crc32(tag + data) & 0xFFFFFFFF
@@ -59,6 +62,6 @@
 
           with open("assets/icon/app_icon.png", "wb") as f:
               f.write(png)
-          print("Generated assets/icon/app_icon.png")
+          print("Generated assets/icon/app_icon.png", flush=True)
           EOF
           dart run flutter_launcher_icons
