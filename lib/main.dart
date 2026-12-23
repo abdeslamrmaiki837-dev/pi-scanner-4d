@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 void main() {
   runApp(const PiScannerApp());
@@ -95,6 +100,16 @@ class AppStrings {
       AppLang.de: 'Getrennt',
       AppLang.pt: 'Desconectado',
       AppLang.tr: 'Bağlantı Yok',
+    },
+    'connected': {
+      AppLang.ar: 'متصل',
+      AppLang.en: 'Connected',
+      AppLang.fr: 'Connecté',
+      AppLang.es: 'Conectado',
+      AppLang.it: 'Connesso',
+      AppLang.de: 'Verbunden',
+      AppLang.pt: 'Conectado',
+      AppLang.tr: 'Bağlı',
     },
     'free_edition': {
       AppLang.ar: 'النسخة المجانية',
@@ -420,7 +435,7 @@ class GridScanData {
 }
 
 // ============================================================================
-// 4. COLORED BRAND WIDGET & SPLASH SCREEN
+// 4. COLORED BRAND WIDGET & SPLASH SCREEN (A -> GREEN STAR ★)
 // ============================================================================
 
 Widget buildColoredBrandTitle({double fontSize = 16}) {
@@ -433,28 +448,31 @@ Widget buildColoredBrandTitle({double fontSize = 16}) {
           fontSize: fontSize,
           letterSpacing: 1.0,
         ),
-        children: const [
-          TextSpan(
+        children: [
+          const TextSpan(
             text: 'PI SCAN 4D ',
             style: TextStyle(color: Color(0xFFFFC107)),
           ),
-          TextSpan(
+          const TextSpan(
             text: 'M',
             style: TextStyle(color: Color(0xFFFF2A00)),
           ),
           TextSpan(
-            text: 'A',
-            style: TextStyle(color: Color(0xFF2E9E2E)),
+            text: '★',
+            style: TextStyle(
+              color: const Color(0xFF2E9E2E),
+              fontSize: fontSize + 2,
+            ),
           ),
-          TextSpan(
+          const TextSpan(
             text: 'R',
             style: TextStyle(color: Color(0xFFFF2A00)),
           ),
-          TextSpan(
+          const TextSpan(
             text: 'O',
             style: TextStyle(color: Color(0xFFFF2A00)),
           ),
-          TextSpan(
+          const TextSpan(
             text: 'C',
             style: TextStyle(color: Color(0xFFFF2A00)),
           ),
@@ -816,7 +834,174 @@ class _LanguageCarouselScreenState extends State<LanguageCarouselScreen> {
 }
 
 // ============================================================================
-// 7. HOME SCREEN (NO MANUAL SCAN BUTTONS — DEVICE DRIVEN)
+// 7. BLUETOOTH CLASSIC SCREEN (HC-05 / SPP)
+// ============================================================================
+
+class BluetoothClassicScreen extends StatefulWidget {
+  final BluetoothConnection? currentConnection;
+  final String? connectedAddress;
+  final ValueChanged<BluetoothConnection?> onConnectionChanged;
+  final ValueChanged<String> onLineReceived;
+
+  const BluetoothClassicScreen({
+    super.key,
+    required this.currentConnection,
+    required this.connectedAddress,
+    required this.onConnectionChanged,
+    required this.onLineReceived,
+  });
+
+  @override
+  State<BluetoothClassicScreen> createState() => _BluetoothClassicScreenState();
+}
+
+class _BluetoothClassicScreenState extends State<BluetoothClassicScreen> {
+  List<BluetoothDevice> _devices = [];
+  bool _loading = false;
+  String? _connectingAddress;
+  String _buffer = '';
+  StreamSubscription<Uint8List>? _inputSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBondedDevices();
+  }
+
+  @override
+  void dispose() {
+    _inputSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadBondedDevices() async {
+    setState(() => _loading = true);
+    try {
+      await [
+        Permission.bluetoothConnect,
+        Permission.bluetoothScan,
+        Permission.locationWhenInUse,
+      ].request();
+
+      final list = await FlutterBluetoothSerial.instance.getBondedDevices();
+      if (!mounted) return;
+      setState(() => _devices = list);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _connect(BluetoothDevice device) async {
+    setState(() => _connectingAddress = device.address);
+    try {
+      await widget.currentConnection?.close();
+      final conn = await BluetoothConnection.toAddress(device.address);
+      widget.onConnectionChanged(conn);
+
+      _inputSub?.cancel();
+      _buffer = '';
+      _inputSub = conn.input?.listen(
+        (Uint8List data) {
+          _buffer += utf8.decode(data, allowMalformed: true);
+          final lines = _buffer.split(RegExp(r'\r?\n'));
+          _buffer = lines.removeLast();
+          for (final line in lines) {
+            final trimmed = line.trim();
+            if (trimmed.isNotEmpty) {
+              widget.onLineReceived(trimmed);
+            }
+          }
+        },
+        onDone: () => widget.onConnectionChanged(null),
+      );
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('فشل الاتصال: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _connectingAddress = null);
+    }
+  }
+
+  Future<void> _disconnect() async {
+    await _inputSub?.cancel();
+    await widget.currentConnection?.close();
+    widget.onConnectionChanged(null);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A0F14),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0A0F14),
+        title: const Text('Bluetooth (HC-05 / SPP)'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadBondedDevices,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: Text(
+              'Pair HC-05 in Android Bluetooth settings first (1234 or 0000), then select it.',
+              style: TextStyle(color: Colors.white70),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    itemCount: _devices.length,
+                    itemBuilder: (context, i) {
+                      final d = _devices[i];
+                      final isConnected = widget.connectedAddress == d.address;
+                      final isBusy = _connectingAddress == d.address;
+                      return ListTile(
+                        title: Text(d.name ?? 'Unknown'),
+                        subtitle: Text(d.address),
+                        trailing: isBusy
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(
+                                isConnected ? Icons.link : Icons.link_off,
+                                color: isConnected
+                                    ? Colors.greenAccent
+                                    : Colors.white70,
+                              ),
+                        onTap: () => _connect(d),
+                      );
+                    },
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: widget.currentConnection == null ? null : _disconnect,
+                child: const Text('Disconnect'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 8. HOME SCREEN (NO MANUAL SCAN BUTTONS — DEVICE DRIVEN)
 // ============================================================================
 
 class ScannerHomeScreen extends StatefulWidget {
@@ -836,6 +1021,14 @@ class ScannerHomeScreen extends StatefulWidget {
 class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
   TelemetryState _telemetry = const TelemetryState();
   final GridScanData _grid = GridScanData(rows: 12, cols: 6, stepMeters: 0.3);
+  BluetoothConnection? _btConn;
+  String? _btAddress;
+
+  @override
+  void dispose() {
+    _btConn?.dispose();
+    super.dispose();
+  }
 
   String _modeText(AppStrings s) {
     switch (_telemetry.mode) {
@@ -905,6 +1098,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings(widget.lang);
+    final isConnected = _btConn != null && (_btConn?.isConnected ?? false);
     final tiles = [
       (s.tr('live_scan'), Icons.sensors, Colors.cyanAccent, 3),
       (s.tr('scan_3d'), Icons.view_in_ar, Colors.tealAccent, 0),
@@ -936,11 +1130,15 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF4B1D24),
+                        color: isConnected
+                            ? const Color(0xFF1E5B3A)
+                            : const Color(0xFF4B1D24),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        s.tr('disconnected'),
+                        isConnected
+                            ? s.tr('connected')
+                            : s.tr('disconnected'),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -1002,7 +1200,23 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                           ),
                         );
                       } else if (modeIdx == -1) {
-                        _ingestLine('151,149,2');
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BluetoothClassicScreen(
+                              currentConnection: _btConn,
+                              connectedAddress: _btAddress,
+                              onConnectionChanged: (conn) {
+                                setState(() {
+                                  _btConn = conn;
+                                  _btAddress =
+                                      conn == null ? null : _btAddress;
+                                });
+                              },
+                              onLineReceived: _ingestLine,
+                            ),
+                          ),
+                        );
                       } else {
                         Navigator.push(
                           context,
@@ -1055,7 +1269,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
 }
 
 // ============================================================================
-// 8. SETTINGS SCREEN
+// 9. SETTINGS SCREEN
 // ============================================================================
 
 class SettingsScreen extends StatelessWidget {
@@ -1112,7 +1326,7 @@ class SettingsScreen extends StatelessWidget {
 }
 
 // ============================================================================
-// 9. 5-MODE SCAN VIEWER (ROTATABLE 3D, TILTED GRID, 2D CELLS, GRAPH, SAVE)
+// 10. 5-MODE SCAN VIEWER (ROTATABLE 3D, TILTED GRID, 2D CELLS, GRAPH, SAVE)
 // ============================================================================
 
 class ScanViewerScreen extends StatefulWidget {
