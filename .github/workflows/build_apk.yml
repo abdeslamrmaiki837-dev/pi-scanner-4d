@@ -1,27 +1,3 @@
-name: Build APK
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.24.0'
-          channel: 'stable'
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
       - name: Generate 4-Color Grid Icon
         timeout-minutes: 5
         run: |
@@ -89,16 +65,7 @@ jobs:
           print("Generated assets/icon/app_icon.png", flush=True)
           EOF
           if [ ! -f "android/app/src/main/AndroidManifest.xml" ]; then
-            echo "AndroidManifest.xml missing, scaffolding android platform...[span_1](start_span)"[span_1](end_span)
-            flutter create --platforms=android --project-name pi_scanner_4d .[span_2](start_span)[span_2](end_span)
+            echo "AndroidManifest.xml missing, scaffolding android platform..."
+            flutter create --platforms=android --project-name pi_scanner_4d .
           fi
           dart run flutter_launcher_icons
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: pi-scanner-4d-maroc-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
