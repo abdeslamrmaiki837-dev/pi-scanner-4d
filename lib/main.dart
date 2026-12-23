@@ -420,7 +420,120 @@ class GridScanData {
 }
 
 // ============================================================================
-// 4. APP ENTRY (AUTO LANGUAGE CAROUSEL ON FIRST RUN)
+// 4. COLORED BRAND WIDGET & SPLASH SCREEN
+// ============================================================================
+
+Widget buildColoredBrandTitle({double fontSize = 16}) {
+  return Directionality(
+    textDirection: TextDirection.ltr,
+    child: Text.rich(
+      TextSpan(
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: fontSize,
+          letterSpacing: 1.0,
+        ),
+        children: const [
+          TextSpan(
+            text: 'PI SCAN 4D ',
+            style: TextStyle(color: Color(0xFFFFC107)),
+          ),
+          TextSpan(
+            text: 'M',
+            style: TextStyle(color: Color(0xFFFF2A00)),
+          ),
+          TextSpan(
+            text: 'A',
+            style: TextStyle(color: Color(0xFF2E9E2E)),
+          ),
+          TextSpan(
+            text: 'R',
+            style: TextStyle(color: Color(0xFFFF2A00)),
+          ),
+          TextSpan(
+            text: 'O',
+            style: TextStyle(color: Color(0xFFFF2A00)),
+          ),
+          TextSpan(
+            text: 'C',
+            style: TextStyle(color: Color(0xFFFF2A00)),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+    ),
+  );
+}
+
+class BrandSplashScreen extends StatefulWidget {
+  final Widget nextScreen;
+  const BrandSplashScreen({super.key, required this.nextScreen});
+
+  @override
+  State<BrandSplashScreen> createState() => _BrandSplashScreenState();
+}
+
+class _BrandSplashScreenState extends State<BrandSplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => widget.nextScreen),
+      );
+    });
+  }
+
+  Widget _box(Color color) => Container(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(8),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A0F14),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 148,
+              height: 148,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFF3D57B), width: 2.2),
+              ),
+              child: GridView.count(
+                crossAxisCount: 2,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  _box(const Color(0xFF0066FF)),
+                  _box(const Color(0xFF2E9E2E)),
+                  _box(const Color(0xFFFF2A00)),
+                  _box(const Color(0xFFFFD000)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            buildColoredBrandTitle(fontSize: 18),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 5. APP ENTRY (SPLASH -> AUTO LANGUAGE CAROUSEL ON FIRST RUN)
 // ============================================================================
 
 class PiScannerApp extends StatefulWidget {
@@ -469,6 +582,33 @@ class _PiScannerAppState extends State<PiScannerApp> {
       orElse: () => kLangs.first,
     );
 
+    final targetScreen = _firstRun
+        ? LanguageCarouselScreen(
+            currentLang: _lang,
+            onConfirm: (chosen) => _setLang(chosen, markDone: true),
+          )
+        : ScannerHomeScreen(
+            lang: _lang,
+            onChangeLang: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => Directionality(
+                    textDirection:
+                        info.rtl ? TextDirection.rtl : TextDirection.ltr,
+                    child: LanguageCarouselScreen(
+                      currentLang: _lang,
+                      onConfirm: (chosen) async {
+                        await _setLang(chosen, markDone: true);
+                        if (context.mounted) Navigator.pop(context);
+                      },
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
@@ -478,39 +618,14 @@ class _PiScannerAppState extends State<PiScannerApp> {
         textDirection: info.rtl ? TextDirection.rtl : TextDirection.ltr,
         child: _loading
             ? const Scaffold(backgroundColor: Colors.black)
-            : _firstRun
-                ? LanguageCarouselScreen(
-                    currentLang: _lang,
-                    onConfirm: (chosen) => _setLang(chosen, markDone: true),
-                  )
-                : ScannerHomeScreen(
-                    lang: _lang,
-                    onChangeLang: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => Directionality(
-                            textDirection:
-                                info.rtl ? TextDirection.rtl : TextDirection.ltr,
-                            child: LanguageCarouselScreen(
-                              currentLang: _lang,
-                              onConfirm: (chosen) async {
-                                await _setLang(chosen, markDone: true);
-                                if (context.mounted) Navigator.pop(context);
-                              },
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+            : BrandSplashScreen(nextScreen: targetScreen),
       ),
     );
   }
 }
 
 // ============================================================================
-// 5. GOLDEN LANGUAGE CAROUSEL
+// 6. GOLDEN LANGUAGE CAROUSEL
 // ============================================================================
 
 class LanguageCarouselScreen extends StatefulWidget {
@@ -701,7 +816,7 @@ class _LanguageCarouselScreenState extends State<LanguageCarouselScreen> {
 }
 
 // ============================================================================
-// 6. HOME SCREEN (NO MANUAL SCAN BUTTONS — DEVICE DRIVEN)
+// 7. HOME SCREEN (NO MANUAL SCAN BUTTONS — DEVICE DRIVEN)
 // ============================================================================
 
 class ScannerHomeScreen extends StatefulWidget {
@@ -928,45 +1043,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                       ),
                     );
                   },
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text.rich(
-                      const TextSpan(
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          letterSpacing: 1.0,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: 'PI SCAN 4D ',
-                            style: TextStyle(color: Colors.amber),
-                          ),
-                          TextSpan(
-                            text: 'M',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                          TextSpan(
-                            text: 'A',
-                            style: TextStyle(color: Colors.green),
-                          ),
-                          TextSpan(
-                            text: 'R',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                          TextSpan(
-                            text: 'O',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                          TextSpan(
-                            text: 'C',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ],
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+                  child: buildColoredBrandTitle(fontSize: 15),
                 ),
               ),
             ],
@@ -978,7 +1055,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
 }
 
 // ============================================================================
-// 7. SETTINGS SCREEN
+// 8. SETTINGS SCREEN
 // ============================================================================
 
 class SettingsScreen extends StatelessWidget {
@@ -1035,7 +1112,7 @@ class SettingsScreen extends StatelessWidget {
 }
 
 // ============================================================================
-// 8. 5-MODE SCAN VIEWER (ROTATABLE 3D, TILTED GRID, 2D CELLS, GRAPH, SAVE)
+// 9. 5-MODE SCAN VIEWER (ROTATABLE 3D, TILTED GRID, 2D CELLS, GRAPH, SAVE)
 // ============================================================================
 
 class ScanViewerScreen extends StatefulWidget {
