@@ -139,11 +139,6 @@ jobs:
           root_gradle = Path("android/build.gradle")
           if root_gradle.exists():
               txt = root_gradle.read_text(encoding="utf-8")
-              txt = re.sub(
-                  r"\nsubprojects\s*\{\s*sub\s*->[\s\S]*?\n\}\s*$",
-                  "",
-                  txt,
-              )
               txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.24'", txt)
               root_gradle.write_text(txt, encoding="utf-8")
 
@@ -156,9 +151,20 @@ jobs:
           gradle_props = Path("android/gradle.properties")
           if gradle_props.exists():
               txt = gradle_props.read_text(encoding="utf-8")
-              if "android.suppressUnsupportedCompileSdk" not in txt:
-                  txt += "\nandroid.suppressUnsupportedCompileSdk=34\n"
+              for line in [
+                  "android.suppressUnsupportedCompileSdk=34",
+                  "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g",
+              ]:
+                  if line not in txt:
+                      txt += f"\n{line}\n"
               gradle_props.write_text(txt, encoding="utf-8")
+
+          pub_cache = Path.home() / ".pub-cache" / "hosted"
+          if pub_cache.exists():
+              for g in pub_cache.rglob("flutter_bluetooth_serial-*/android/build.gradle"):
+                  txt = g.read_text(encoding="utf-8")
+                  txt = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 34", txt)
+                  g.write_text(txt, encoding="utf-8")
           EOF
 
       - name: Build Release APK
