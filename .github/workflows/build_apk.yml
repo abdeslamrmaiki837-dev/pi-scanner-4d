@@ -181,17 +181,17 @@ jobs:
           print(f"Total flutter_bluetooth_serial build.gradle matched: {patched}", flush=True)
           EOF
 
-      - name: Locate UI sections in main.dart
+      - name: Inspect startup & language screen
         run: |
           python3 - << 'EOF'
           from pathlib import Path
           p = Path("lib/main.dart")
           if p.exists():
               lines = p.read_text(encoding="utf-8").splitlines()
-              keys = ("arabic", "language", "locale", "grid", "custompaint", "bluetooth")
               for i, line in enumerate(lines, 1):
-                  if i > 220 and any(k in line.lower() for k in keys):
-                      s, e = max(1, i - 2), min(len(lines), i + 2)
+                  low = line.lower()
+                  if any(k in low for k in ("runapp", "materialapp", "home:", "routes", "language", "lang", "wheel", "locale")):
+                      s, e = max(1, i - 1), min(len(lines), i + 2)
                       print(f"--- L{i} ---")
                       for j in range(s, e + 1):
                           print(f"{j}: {lines[j-1]}")
