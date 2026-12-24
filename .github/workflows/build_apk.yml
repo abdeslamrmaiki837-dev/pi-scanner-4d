@@ -1,3 +1,43 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-v3-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-v3-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: flutter pub get
+
       - name: Force language wheel on every launch
         run: |
           python3 - << 'EOF'
@@ -14,7 +54,6 @@
 
           src = p.read_text(encoding="utf-8")
 
-          # Disable persisted language reads/writes so every launch starts fresh
           src = re.sub(
               r"([^\n]*(?:prefs|sharedPrefs|SharedPreferences)[^\n]*(?:lang|locale)[^\n]*;)",
               r"// \1",
@@ -28,14 +67,12 @@
               flags=re.IGNORECASE,
           )
 
-          # Restore broken home call if an earlier step left it without currentLang
           src = re.sub(
               r"home\s*:\s*const\s+LanguageCarouselScreen\s*\(\s*\)",
               "home: const LanguageCarouselScreen(currentLang: 'en')",
               src,
           )
 
-          # Print lines 625-650 to verify syntax around home/LanguageCarouselScreen
           lines = src.splitlines()
           start = max(1, 625)
           end = min(len(lines), 650)
@@ -44,3 +81,12 @@
 
           p.write_text(src, encoding="utf-8")
           EOF
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-scanner-4d-maroc-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
