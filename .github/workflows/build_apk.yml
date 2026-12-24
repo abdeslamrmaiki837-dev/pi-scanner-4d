@@ -31,9 +31,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-v2-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-v3-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
           restore-keys: |
-            gradle-v2-${{ runner.os }}-
+            gradle-v3-${{ runner.os }}-
 
       - name: Install dependencies
         run: flutter pub get
@@ -127,8 +127,9 @@ jobs:
         run: |
           python3 - << 'EOF'
           from pathlib import Path
-          import re
+          import os, re
 
+          # 1) App build.gradle / build.gradle.kts
           for p in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
               if p.exists():
                   txt = p.read_text(encoding="utf-8")
@@ -136,18 +137,21 @@ jobs:
                   txt = re.sub(r"compileSdk\s*=?\s*\d+", "compileSdk = 34", txt)
                   p.write_text(txt, encoding="utf-8")
 
+          # 2) Root build.gradle Kotlin version
           root_gradle = Path("android/build.gradle")
           if root_gradle.exists():
               txt = root_gradle.read_text(encoding="utf-8")
               txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.24'", txt)
               root_gradle.write_text(txt, encoding="utf-8")
 
+          # 3) settings.gradle
           settings = Path("android/settings.gradle")
           if settings.exists():
               txt = settings.read_text(encoding="utf-8")
               txt = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>1.9.24\g<2>', txt)
               settings.write_text(txt, encoding="utf-8")
 
+          # 4) gradle.properties
           gradle_props = Path("android/gradle.properties")
           if gradle_props.exists():
               txt = gradle_props.read_text(encoding="utf-8")
@@ -159,12 +163,27 @@ jobs:
                       txt += f"\n{line}\n"
               gradle_props.write_text(txt, encoding="utf-8")
 
-          pub_cache = Path.home() / ".pub-cache" / "hosted"
-          if pub_cache.exists():
-              for g in pub_cache.rglob("flutter_bluetooth_serial-*/android/build.gradle"):
+          # 5) Locate and patch flutter_bluetooth_serial across PUB_CACHE / HOME
+          roots = []
+          for env_key in ("PUB_CACHE", "FLUTTER_ROOT"):
+              v = os.environ.get(env_key)
+              if v:
+                  roots.append(Path(v))
+          roots.append(Path.home() / ".pub-cache")
+
+          patched = 0
+          for r in roots:
+              if not r.exists():
+                  continue
+              for g in r.rglob("flutter_bluetooth_serial-*/android/build.gradle"):
                   txt = g.read_text(encoding="utf-8")
-                  txt = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 34", txt)
-                  g.write_text(txt, encoding="utf-8")
+                  new_txt = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 34", txt)
+                  new_txt = re.sub(r"buildToolsVersion\s+['\"][^'\"]+['\"]", "buildToolsVersion '34.0.0'", new_txt)
+                  if new_txt != txt:
+                      g.write_text(new_txt, encoding="utf-8")
+                  print(f"Found/Patched: {g}", flush=True)
+                  patched += 1
+          print(f"Total flutter_bluetooth_serial build.gradle matched: {patched}", flush=True)
           EOF
 
       - name: Build Release APK
