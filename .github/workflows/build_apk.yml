@@ -190,14 +190,64 @@ jobs:
               lines = p.read_text(encoding="utf-8").splitlines()
               for i, line in enumerate(lines, 1):
                   low = line.lower()
-                  if any(k in low for k in ("runapp", "materialapp", "home:", "routes", "language", "lang", "wheel", "locale")):
-                      s, e = max(1, i - 1), min(len(lines), i + 2)
-                      print(f"--- L{i} ---")
-                      for j in range(s, e + 1):
-                          print(f"{j}: {lines[j-1]}")
+                  if any(k in low for k in ("runapp", "materialapp", "home:", "routes", "language", "lang", "wheel", "locale", "class ")):
+                      if "wheel" in low or "lang" in low or "locale" in low or "runapp" in low or "materialapp" in low or "home:" in low:
+                          s, e = max(1, i - 1), min(len(lines), i + 2)
+                          print(f"--- L{i} ---")
+                          for j in range(s, e + 1):
+                              print(f"{j}: {lines[j-1]}")
           EOF
 
-      - name: Reset language wheel on every launch
+      - name: Force language wheel on every launch
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          p = Path("lib/main.dart")
+          if not p.exists():
+              raise SystemExit(0)
+
+          src = p.read_text(encoding="utf-8")
+          backup = Path("lib/main.dart.bak")
+          if not backup.exists():
+              backup.write_text(src, encoding="utf-8")
+
+          # Disable persisted language reads/writes
+          src = re.sub(
+              r"([^\n]*(?:prefs|sharedPrefs|SharedPreferences)[^\n]*(?:lang|locale)[^\n]*;)",
+              r"// \1",
+              src,
+              flags=re.IGNORECASE,
+          )
+          src = re.sub(
+              r"([^\n]*(?:setString|setInt|setBool|remove)\s*\(\s*['\"][^'\"]*(?:lang|locale)[^'\"]*['\"][^)]*\)\s*;)",
+              r"// \1",
+              src,
+              flags=re.IGNORECASE,
+          )
+
+          # Detect candidate language wheel widget classes
+          classes = re.findall(r"class\s+([A-Za-z0-9_]*(?:Language|Lang|Locale|Wheel)[A-Za-z0-9_]*)\s+extends\s+(?:Stateful|Stateless)Widget", src)
+          print("Candidate language widgets:", classes, flush=True)
+
+          # If a candidate widget exists and MaterialApp has a home: pointing elsewhere, try replacing home:
+          if classes:
+              target = classes[0]
+              new_src, count = re.subn(
+                  r"home\s*:\s*([A-Za-z0-9_]+)\s*\([^)]*\)",
+                  f"home: const {target}()",
+                  src,
+                  count=1,
+              )
+              if count:
+                  print(f"Replaced MaterialApp home with {target}()", flush=True)
+                  src = new_src
+
+          p.write_text(src, encoding="utf-8")
+          EOF
+
+      - name: Make grid edge-to-edge
         run: |
           python3 - << 'EOF'
           from pathlib import Path
@@ -209,22 +259,10 @@ jobs:
 
           src = p.read_text(encoding="utf-8")
           src = re.sub(
-              r"(\w+\s*=\s*(?:await\s+)?(?:prefs|sharedPrefs|SharedPreferences)[^\n]*(?:lang|locale)[^\n]*;)",
-              r"// \1",
+              r"(EdgeInsets\.(?:symmetric|all|only)\s*\([^)]*\))",
+              lambda m: "EdgeInsets.zero" if ("horizontal" in m.group(1) and "CustomPaint" in src[max(0, m.start()-400):m.end()+400]) else m.group(1),
               src,
-              flags=re.IGNORECASE,
           )
-          src = re.sub(
-              r"(prefs\.(?:setString|setInt|setBool)\s*\(\s*['\"][^'\"]*(?:lang|locale)[^'\"]*['\"][^)]*\)\s*;)",
-              r"// \1",
-              src,
-              flags=re.IGNORECASE,
-          )
-
-          for i, line in enumerate(src.splitlines(), 1):
-              if i > 220 and any(k in line.lower() for k in ("sharedpreferences", "prefs", "languagewheel", "lang_code", "savedlang")):
-                  print(f"L{i}: {line}")
-
           p.write_text(src, encoding="utf-8")
           EOF
 
