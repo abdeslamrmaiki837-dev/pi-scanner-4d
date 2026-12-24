@@ -181,116 +181,20 @@ jobs:
           print(f"Total flutter_bluetooth_serial build.gradle matched: {patched}", flush=True)
           EOF
 
-      - name: Inspect Bluetooth triggers in main.dart
+      - name: Locate UI sections in main.dart
         run: |
           python3 - << 'EOF'
           from pathlib import Path
           p = Path("lib/main.dart")
           if p.exists():
               lines = p.read_text(encoding="utf-8").splitlines()
+              keys = ("arabic", "language", "locale", "grid", "custompaint", "bluetooth")
               for i, line in enumerate(lines, 1):
-                  low = line.lower()
-                  if any(k in low for k in ("bluetooth", "bonded", "hc-05", "picker")):
-                      if i > 200:
-                          start = max(1, i - 2)
-                          end = min(len(lines), i + 3)
-                          print(f"--- around line {i} ---")
-                          for j in range(start, end + 1):
-                              print(f"{j}: {lines[j-1]}")
-          EOF
-
-      - name: Patch Bluetooth Picker & Permissions
-        run: |
-          python3 - << 'EOF'
-          from pathlib import Path
-          import re
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          if manifest.exists():
-              txt = manifest.read_text(encoding="utf-8")
-              perms = [
-                  'android.permission.BLUETOOTH',
-                  'android.permission.BLUETOOTH_ADMIN',
-                  'android.permission.BLUETOOTH_CONNECT',
-                  'android.permission.BLUETOOTH_SCAN',
-                  'android.permission.ACCESS_FINE_LOCATION',
-              ]
-              missing = [f'<uses-permission android:name="{p}" />' for p in perms if p not in txt]
-              if missing and "<application" in txt:
-                  txt = txt.replace("<application", "\n    ".join(missing) + "\n\n    <application", 1)
-                  manifest.write_text(txt, encoding="utf-8")
-
-          main_dart = Path("lib/main.dart")
-          if main_dart.exists():
-              src = main_dart.read_text(encoding="utf-8")
-              if "class BluetoothPickerPage" not in src:
-                  if "flutter_bluetooth_serial" not in src:
-                      src = "import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';\n" + src
-
-                  picker_widget = """
-          class BluetoothPickerPage extends StatefulWidget {
-            const BluetoothPickerPage({super.key});
-            @override
-            State<BluetoothPickerPage> createState() => _BluetoothPickerPageState();
-          }
-
-          class _BluetoothPickerPageState extends State<BluetoothPickerPage> {
-            List<BluetoothDevice> _devices = [];
-            bool _loading = true;
-
-            @override
-            void initState() {
-              super.initState();
-              _loadDevices();
-            }
-
-            Future<void> _loadDevices() async {
-              setState(() => _loading = true);
-              try {
-                await FlutterBluetoothSerial.instance.requestEnable();
-                final bonded = await FlutterBluetoothSerial.instance.getBondedDevices();
-                if (mounted) setState(() => _devices = bonded);
-              } catch (_) {}
-              if (mounted) setState(() => _loading = false);
-            }
-
-            @override
-            Widget build(BuildContext context) {
-              return Scaffold(
-                appBar: AppBar(
-                  title: const Text('Bluetooth (HC-05)'),
-                  actions: [
-                    IconButton(icon: const Icon(Icons.refresh), onPressed: _loadDevices),
-                  ],
-                ),
-                body: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _devices.isEmpty
-                        ? const Center(child: Text('Pair HC-05 in Android Bluetooth settings first'))
-                        : ListView.builder(
-                            itemCount: _devices.length,
-                            itemBuilder: (context, i) {
-                              final d = _devices[i];
-                              return ListTile(
-                                leading: const Icon(Icons.bluetooth),
-                                title: Text(d.name ?? 'Unknown'),
-                                subtitle: Text(d.address),
-                                onTap: () => Navigator.pop(context, d),
-                              );
-                            },
-                          ),
-              );
-            }
-          }
-          """
-                  src = src + "\n" + picker_widget
-                  src = re.sub(
-                      r"onPressed:\s*\(\)\s*\{\s*\}",
-                      "onPressed: () async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const BluetoothPickerPage())); }",
-                      src,
-                      count=1,
-                  )
-                  main_dart.write_text(src, encoding="utf-8")
+                  if i > 220 and any(k in line.lower() for k in keys):
+                      s, e = max(1, i - 2), min(len(lines), i + 2)
+                      print(f"--- L{i} ---")
+                      for j in range(s, e + 1):
+                          print(f"{j}: {lines[j-1]}")
           EOF
 
       - name: Build Release APK
