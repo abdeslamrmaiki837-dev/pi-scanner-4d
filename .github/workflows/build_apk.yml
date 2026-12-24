@@ -139,20 +139,12 @@ jobs:
           root_gradle = Path("android/build.gradle")
           if root_gradle.exists():
               txt = root_gradle.read_text(encoding="utf-8")
+              txt = re.sub(
+                  r"\nsubprojects\s*\{\s*sub\s*->[\s\S]*?\n\}\s*$",
+                  "",
+                  txt,
+              )
               txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.24'", txt)
-              hook = """
-          subprojects { sub ->
-              afterEvaluate {
-                  if (sub.hasProperty('android')) {
-                      sub.android {
-                          compileSdkVersion 34
-                      }
-                  }
-              }
-          }
-          """
-              if "subprojects { sub ->" not in txt:
-                  txt = txt + "\n" + hook
               root_gradle.write_text(txt, encoding="utf-8")
 
           settings = Path("android/settings.gradle")
@@ -160,6 +152,13 @@ jobs:
               txt = settings.read_text(encoding="utf-8")
               txt = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>1.9.24\g<2>', txt)
               settings.write_text(txt, encoding="utf-8")
+
+          gradle_props = Path("android/gradle.properties")
+          if gradle_props.exists():
+              txt = gradle_props.read_text(encoding="utf-8")
+              if "android.suppressUnsupportedCompileSdk" not in txt:
+                  txt += "\nandroid.suppressUnsupportedCompileSdk=34\n"
+              gradle_props.write_text(txt, encoding="utf-8")
           EOF
 
       - name: Build Release APK
