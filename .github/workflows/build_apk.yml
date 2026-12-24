@@ -35,8 +35,146 @@ jobs:
           restore-keys: |
             gradle-v3-${{ runner.os }}-
 
+      - name: Ensure Android platform exists
+        run: |
+          if [ ! -f "android/app/src/main/AndroidManifest.xml" ] || [ ! -f "android/build.gradle" ]; then
+            echo "Scaffolding missing Android project files..."
+            flutter create --platforms=android --project-name pi_scanner_4d .
+          fi
+
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Normalize Color.withValues for Flutter 3.24
+        run: |
+          if [ -f "lib/main.dart" ]; then
+            python3 -c 'import pathlib, re; p = pathlib.Path("lib/main.dart"); s = p.read_text(encoding="utf-8"); n = re.sub(r"\.withValues\(\s*alpha\s*:\s*([^)]+)\)", r".withOpacity(\1)", s); p.write_text(n, encoding="utf-8") if n != s else None'
+          fi
+
+      - name: Generate 4-Color Grid Icon
+        timeout-minutes: 5
+        run: |
+          mkdir -p assets/icon
+          python3 - << 'EOF'
+          import struct, zlib
+
+          W = H = 512
+          BG = (10, 15, 20)
+          GOLD = (243, 213, 123)
+          BLUE = (0, 102, 255)
+          GREEN = (46, 158, 46)
+          RED = (255, 42, 0)
+          YELLOW = (255, 208, 0)
+
+          def in_rounded_rect(x, y, x0, y0, x1, y1, r):
+              if x < x0 or x > x1 or y < y0 or y > y1:
+                  return False
+              ix0, iy0 = x0 + r, y0 + r
+              ix1, iy1 = x1 - r, y1 - r
+              if x < ix0 and y < iy0:
+                  return (x - ix0) ** 2 + (y - iy0) ** 2 <= r * r
+              if x > ix1 and y < iy0:
+                  return (x - ix1) ** 2 + (y - iy0) ** 2 <= r * r
+              if x < ix0 and y > iy1:
+                  return (x - ix0) ** 2 + (y - iy1) ** 2 <= r * r
+              if x > ix1 and y > iy1:
+                  return (x - ix1) ** 2 + (y - iy1) ** 2 <= r * r
+              return True
+
+          def in_frame_border(x, y, x0, y0, x1, y1, r, w):
+              return in_rounded_rect(x, y, x0, y0, x1, y1, r) and not in_rounded_rect(
+                  x, y, x0 + w, y0 + w, x1 - w, y1 - w, max(0, r - w)
+              )
+
+          rows = bytearray()
+          for y in range(H):
+              rows.append(0)
+              for x in range(W):
+                  c = BG
+                  if in_frame_border(x, y, 30, 30, 482, 482, 80, 14):
+                      c = GOLD
+                  elif in_rounded_rect(x, y, 75, 75, 246, 246, 24):
+                      c = BLUE
+                  elif in_rounded_rect(x, y, 266, 75, 437, 246, 24):
+                      c = GREEN
+                  elif in_rounded_rect(x, y, 75, 266, 437, 437, 24):
+                      c = RED
+                  elif in_rounded_rect(x, y, 266, 266, 437, 437, 24):
+                      c = YELLOW
+                  rows.extend(c)
+
+          def chunk(tag, data):
+              crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
+
+          ihdr = struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0)
+          idat = zlib.compress(bytes(rows), level=6)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+          with open("assets/icon/app_icon.png", "wb") as f:
+              f.write(png)
+          EOF
+          dart run flutter_launcher_icons || true
+
+      - name: Sync Gradle Wrapper
+        run: |
+          if [ -f "android/gradle/wrapper/wrapper.properties" ]; then
+            sed -i 's|gradle-[0-9.]*-all.zip|gradle-8.7-all.zip|g' android/gradle/wrapper/wrapper.properties
+            cat android/gradle/wrapper/wrapper.properties
+          fi
+
+      - name: Patch Android SDK & Kotlin for flutter_bluetooth_serial
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import os, re
+
+          for p in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
+              if p.exists():
+                  txt = p.read_text(encoding="utf-8")
+                  txt = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 34", txt)
+                  txt = re.sub(r"compileSdk\s*=?\s*\d+", "compileSdk = 34", txt)
+                  p.write_text(txt, encoding="utf-8")
+
+          root_gradle = Path("android/build.gradle")
+          if root_gradle.exists():
+              txt = root_gradle.read_text(encoding="utf-8")
+              txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.24'", txt)
+              root_gradle.write_text(txt, encoding="utf-8")
+
+          settings = Path("android/settings.gradle")
+          if settings.exists():
+              txt = settings.read_text(encoding="utf-8")
+              txt = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>1.9.24\g<2>', txt)
+              settings.write_text(txt, encoding="utf-8")
+
+          gradle_props = Path("android/gradle.properties")
+          if gradle_props.exists():
+              txt = gradle_props.read_text(encoding="utf-8")
+              for line in [
+                  "android.suppressUnsupportedCompileSdk=34",
+                  "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g",
+              ]:
+                  if line not in txt:
+                      txt += f"\n{line}\n"
+              gradle_props.write_text(txt, encoding="utf-8")
+
+          roots = [Path.home() / ".pub-cache"]
+          for env_key in ("PUB_CACHE", "FLUTTER_ROOT"):
+              v = os.environ.get(env_key)
+              if v:
+                  roots.append(Path(v))
+
+          for r in roots:
+              if not r.exists():
+                  continue
+              for g in r.rglob("flutter_bluetooth_serial-*/android/build.gradle"):
+                  txt = g.read_text(encoding="utf-8")
+                  new_txt = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 34", txt)
+                  new_txt = re.sub(r"buildToolsVersion\s+['\"][^'\"]+['\"]", "buildToolsVersion '34.0.0'", new_txt)
+                  if new_txt != txt:
+                      g.write_text(new_txt, encoding="utf-8")
+          EOF
 
       - name: Force language wheel on every launch
         run: |
@@ -48,12 +186,15 @@ jobs:
           backup = Path("lib/main.dart.bak")
           if backup.exists():
               p.write_text(backup.read_text(encoding="utf-8"), encoding="utf-8")
+          elif p.exists():
+              backup.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
 
           if not p.exists():
               raise SystemExit(0)
 
           src = p.read_text(encoding="utf-8")
 
+          # Disable persisted language reads/writes so every launch starts fresh
           src = re.sub(
               r"([^\n]*(?:prefs|sharedPrefs|SharedPreferences)[^\n]*(?:lang|locale)[^\n]*;)",
               r"// \1",
@@ -67,19 +208,108 @@ jobs:
               flags=re.IGNORECASE,
           )
 
+          # Keep LanguageCarouselScreen safe if referenced without currentLang
           src = re.sub(
               r"home\s*:\s*const\s+LanguageCarouselScreen\s*\(\s*\)",
               "home: const LanguageCarouselScreen(currentLang: 'en')",
               src,
           )
 
-          lines = src.splitlines()
-          start = max(1, 625)
-          end = min(len(lines), 650)
-          for i in range(start, end + 1):
-              print(f"{i}: {lines[i - 1]}")
-
           p.write_text(src, encoding="utf-8")
+          EOF
+
+      - name: Patch Bluetooth Picker & Permissions
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              txt = manifest.read_text(encoding="utf-8")
+              perms = [
+                  'android.permission.BLUETOOTH',
+                  'android.permission.BLUETOOTH_ADMIN',
+                  'android.permission.BLUETOOTH_CONNECT',
+                  'android.permission.BLUETOOTH_SCAN',
+                  'android.permission.ACCESS_FINE_LOCATION',
+              ]
+              missing = [f'<uses-permission android:name="{p}" />' for p in perms if p not in txt]
+              if missing and "<application" in txt:
+                  txt = txt.replace("<application", "\n    ".join(missing) + "\n\n    <application", 1)
+                  manifest.write_text(txt, encoding="utf-8")
+
+          main_dart = Path("lib/main.dart")
+          if main_dart.exists():
+              src = main_dart.read_text(encoding="utf-8")
+              if "class BluetoothPickerPage" not in src:
+                  if "flutter_bluetooth_serial" not in src:
+                      src = "import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';\n" + src
+
+                  picker_widget = """
+          class BluetoothPickerPage extends StatefulWidget {
+            const BluetoothPickerPage({super.key});
+            @override
+            State<BluetoothPickerPage> createState() => _BluetoothPickerPageState();
+          }
+
+          class _BluetoothPickerPageState extends State<BluetoothPickerPage> {
+            List<BluetoothDevice> _devices = [];
+            bool _loading = true;
+
+            @override
+            void initState() {
+              super.initState();
+              _loadDevices();
+            }
+
+            Future<void> _loadDevices() async {
+              setState(() => _loading = true);
+              try {
+                await FlutterBluetoothSerial.instance.requestEnable();
+                final bonded = await FlutterBluetoothSerial.instance.getBondedDevices();
+                if (mounted) setState(() => _devices = bonded);
+              } catch (_) {}
+              if (mounted) setState(() => _loading = false);
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: const Text('Bluetooth (HC-05)'),
+                  actions: [
+                    IconButton(icon: const Icon(Icons.refresh), onPressed: _loadDevices),
+                  ],
+                ),
+                body: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _devices.isEmpty
+                        ? const Center(child: Text('Pair HC-05 in Android Bluetooth settings first'))
+                        : ListView.builder(
+                            itemCount: _devices.length,
+                            itemBuilder: (context, i) {
+                              final d = _devices[i];
+                              return ListTile(
+                                leading: const Icon(Icons.bluetooth),
+                                title: Text(d.name ?? 'Unknown'),
+                                subtitle: Text(d.address),
+                                onTap: () => Navigator.pop(context, d),
+                              );
+                            },
+                          ),
+              );
+            }
+          }
+          """
+                  src = src + "\n" + picker_widget
+                  src = re.sub(
+                      r"onPressed:\s*\(\)\s*\{\s*\}",
+                      "onPressed: () async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const BluetoothPickerPage())); }",
+                      src,
+                      count=1,
+                  )
+                  main_dart.write_text(src, encoding="utf-8")
           EOF
 
       - name: Build Release APK
