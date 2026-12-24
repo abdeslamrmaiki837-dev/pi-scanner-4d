@@ -129,7 +129,6 @@ jobs:
           from pathlib import Path
           import os, re
 
-          # 1) App build.gradle / build.gradle.kts
           for p in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
               if p.exists():
                   txt = p.read_text(encoding="utf-8")
@@ -137,21 +136,18 @@ jobs:
                   txt = re.sub(r"compileSdk\s*=?\s*\d+", "compileSdk = 34", txt)
                   p.write_text(txt, encoding="utf-8")
 
-          # 2) Root build.gradle Kotlin version
           root_gradle = Path("android/build.gradle")
           if root_gradle.exists():
               txt = root_gradle.read_text(encoding="utf-8")
               txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.24'", txt)
               root_gradle.write_text(txt, encoding="utf-8")
 
-          # 3) settings.gradle
           settings = Path("android/settings.gradle")
           if settings.exists():
               txt = settings.read_text(encoding="utf-8")
               txt = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>1.9.24\g<2>', txt)
               settings.write_text(txt, encoding="utf-8")
 
-          # 4) gradle.properties
           gradle_props = Path("android/gradle.properties")
           if gradle_props.exists():
               txt = gradle_props.read_text(encoding="utf-8")
@@ -163,7 +159,6 @@ jobs:
                       txt += f"\n{line}\n"
               gradle_props.write_text(txt, encoding="utf-8")
 
-          # 5) Locate and patch flutter_bluetooth_serial across PUB_CACHE / HOME
           roots = []
           for env_key in ("PUB_CACHE", "FLUTTER_ROOT"):
               v = os.environ.get(env_key)
@@ -184,6 +179,118 @@ jobs:
                   print(f"Found/Patched: {g}", flush=True)
                   patched += 1
           print(f"Total flutter_bluetooth_serial build.gradle matched: {patched}", flush=True)
+          EOF
+
+      - name: Inspect Bluetooth triggers in main.dart
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          p = Path("lib/main.dart")
+          if p.exists():
+              lines = p.read_text(encoding="utf-8").splitlines()
+              for i, line in enumerate(lines, 1):
+                  low = line.lower()
+                  if any(k in low for k in ("bluetooth", "bonded", "hc-05", "picker")):
+                      if i > 200:
+                          start = max(1, i - 2)
+                          end = min(len(lines), i + 3)
+                          print(f"--- around line {i} ---")
+                          for j in range(start, end + 1):
+                              print(f"{j}: {lines[j-1]}")
+          EOF
+
+      - name: Patch Bluetooth Picker & Permissions
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              txt = manifest.read_text(encoding="utf-8")
+              perms = [
+                  'android.permission.BLUETOOTH',
+                  'android.permission.BLUETOOTH_ADMIN',
+                  'android.permission.BLUETOOTH_CONNECT',
+                  'android.permission.BLUETOOTH_SCAN',
+                  'android.permission.ACCESS_FINE_LOCATION',
+              ]
+              missing = [f'<uses-permission android:name="{p}" />' for p in perms if p not in txt]
+              if missing and "<application" in txt:
+                  txt = txt.replace("<application", "\n    ".join(missing) + "\n\n    <application", 1)
+                  manifest.write_text(txt, encoding="utf-8")
+
+          main_dart = Path("lib/main.dart")
+          if main_dart.exists():
+              src = main_dart.read_text(encoding="utf-8")
+              if "class BluetoothPickerPage" not in src:
+                  if "flutter_bluetooth_serial" not in src:
+                      src = "import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';\n" + src
+
+                  picker_widget = """
+          class BluetoothPickerPage extends StatefulWidget {
+            const BluetoothPickerPage({super.key});
+            @override
+            State<BluetoothPickerPage> createState() => _BluetoothPickerPageState();
+          }
+
+          class _BluetoothPickerPageState extends State<BluetoothPickerPage> {
+            List<BluetoothDevice> _devices = [];
+            bool _loading = true;
+
+            @override
+            void initState() {
+              super.initState();
+              _loadDevices();
+            }
+
+            Future<void> _loadDevices() async {
+              setState(() => _loading = true);
+              try {
+                await FlutterBluetoothSerial.instance.requestEnable();
+                final bonded = await FlutterBluetoothSerial.instance.getBondedDevices();
+                if (mounted) setState(() => _devices = bonded);
+              } catch (_) {}
+              if (mounted) setState(() => _loading = false);
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: const Text('Bluetooth (HC-05)'),
+                  actions: [
+                    IconButton(icon: const Icon(Icons.refresh), onPressed: _loadDevices),
+                  ],
+                ),
+                body: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _devices.isEmpty
+                        ? const Center(child: Text('Pair HC-05 in Android Bluetooth settings first'))
+                        : ListView.builder(
+                            itemCount: _devices.length,
+                            itemBuilder: (context, i) {
+                              final d = _devices[i];
+                              return ListTile(
+                                leading: const Icon(Icons.bluetooth),
+                                title: Text(d.name ?? 'Unknown'),
+                                subtitle: Text(d.address),
+                                onTap: () => Navigator.pop(context, d),
+                              );
+                            },
+                          ),
+              );
+            }
+          }
+          """
+                  src = src + "\n" + picker_widget
+                  src = re.sub(
+                      r"onPressed:\s*\(\)\s*\{\s*\}",
+                      "onPressed: () async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const BluetoothPickerPage())); }",
+                      src,
+                      count=1,
+                  )
+                  main_dart.write_text(src, encoding="utf-8")
           EOF
 
       - name: Build Release APK
